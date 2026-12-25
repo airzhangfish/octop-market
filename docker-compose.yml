@@ -1,0 +1,19 @@
+services:
+  octop-market:
+    build: .
+    image: octop-market:1.0.3b1
+    container_name: octop-market
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      # 仅首次初始化数据库时生效，之后请在后台「系统设置」修改密码
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123}"
+      # 可选：固定会话密钥；留空自动生成并保存到数据卷 /data/secret.key
+      # SECRET_KEY: "请替换为随机长字符串"
+      TZ: Asia/Shanghai
+    volumes:
+      - market-data:/data
+
+volumes:
+  market-data:
