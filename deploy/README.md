@@ -2,13 +2,15 @@
 
 本目录用于在 Linux 服务器上直接运行已构建好的镜像，**无需在服务器上安装 Python 或联网构建**。
 
+相关文档：项目首页 [README.md](../README.md) · 中文完整文档 [docs/README_CN.md](../docs/README_CN.md) · English guide [docs/README_EN.md](../docs/README_EN.md)。
+
 部署时把**整个 `octop-market` 项目文件夹**解压到服务器，然后在 `deploy/` 目录执行 `docker compose up -d`。`deploy/docker-compose.yml` 中容器内 `/data` 映射到相对路径 `../data`，即项目根目录下的 `octop-market/data`，解压后即可直接沿用其中预置的数据。
 
 ## 文件清单
 
 | 文件 / 目录 | 说明 |
 | --- | --- |
-| `octop-market_1.0.3b1_linux-amd64.tar.gz` | 镜像离线包（linux/amd64，约 58 MB，含 vim） |
+| `octop-market_1.0.3b2_linux-amd64.tar.gz` | 镜像离线包（linux/amd64，约 58 MB，含 vim） |
 | `docker-compose.yml` | 服务器端编排文件（只引用镜像，不构建；`../data:/data`） |
 | `README.md` | 本说明 |
 | `../data/` | 项目数据目录（对应容器内 `/data`），已预置当前数据库、安装包与会话密钥 |
@@ -32,8 +34,8 @@ sudo chown -R 1000:1000 /opt/octop-market/data
 cd /opt/octop-market/deploy
 
 # 4. 导入镜像（docker load 直接支持 .tar.gz）
-docker load -i octop-market_1.0.3b1_linux-amd64.tar.gz
-docker images | grep octop-market          # 应看到 octop-market:1.0.3b1
+docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+docker images | grep octop-market          # 应看到 octop-market:1.0.3b2
 
 # 5. 启动（若 data/ 为空，会自动初始化数据库与演示数据）
 ADMIN_PASSWORD='换成你的强密码' docker compose up -d
@@ -99,7 +101,7 @@ docker run -d --name octop-market --restart unless-stopped \
   -p 9000:9000 \
   -v "$(pwd)/data:/data" \
   -e ADMIN_PASSWORD='强密码' \
-  octop-market:1.0.3b1
+  octop-market:1.0.3b2
 ```
 
 ## 五、接入 Octop
@@ -119,8 +121,8 @@ OCTOP_MARKET_REMOTE_ORIGIN=http://<服务器IP>:9000
 
 - 本离线包为 **linux/amd64**。若服务器是 ARM64，请在有 Docker 的机器上（x86 可开启 buildx 模拟）于源码目录重新构建：
   ```bash
-  docker buildx build --platform linux/arm64 -t octop-market:1.0.3b1 --load .
-  docker save octop-market:1.0.3b1 | gzip > deploy/octop-market_1.0.3b1_linux-arm64.tar.gz
+  docker buildx build --platform linux/arm64 -t octop-market:1.0.3b2 --load .
+  docker save octop-market:1.0.3b2 | gzip > deploy/octop-market_1.0.3b2_linux-arm64.tar.gz
   ```
 - 源码目录下带 `Dockerfile` 与 `docker-compose.yml`，联网机器可直接 `docker compose up -d --build`。
 - 容器以非 root 用户 `market`（uid/gid 1000）运行，使用 gunicorn 单进程 8 线程承载（避免 SQLite 多进程写入争锁），内置健康检查 `GET /healthz`，并预装 `vim` 便于进入容器修改文件（`docker exec -it octop-market vim /app/config.py`；`/app` 对 market 用户可写，修改后需 `docker restart octop-market` 生效；注意代码改动只存在于当前容器，重建容器会丢失，业务数据请保存在项目 `data/` 目录）。

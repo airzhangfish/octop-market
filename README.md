@@ -7,10 +7,11 @@
   <a href="https://flask.palletsprojects.com/"><img alt="Flask" src="https://img.shields.io/badge/Flask-3.x-green?logo=flask&logoColor=white" /></a>
   <a href="https://www.sqlite.org/"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-3-blue" /></a>
   <a href="https://www.docker.com/"><img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" /></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.3b1-orange" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.3b2-orange" />
 </p>
 
 <p align="center">
+  <a href="#-screenshots">Screenshots</a> ·
   <a href="#-highlights">Highlights</a> ·
   <a href="#-quick-start">Quick Start</a> ·
   <a href="#-connect-octop">Connect Octop</a> ·
@@ -20,12 +21,26 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README_CN.md">中文</a> · <a href="README_EN.md">Full English Guide</a>
+  <b>English</b> · <a href="docs/README_CN.md">中文</a> · <a href="docs/README_EN.md">Full English Guide</a>
 </p>
 
 ---
 
 A self-hosted, intranet-ready **Octop market** serving skills, skillsets, plugins, and experts. Built with **Python + Flask + SQLite + vanilla HTML/CSS/JS** — no external services required. It implements the Octop read-only market protocols and ships with a complete admin dashboard.
+
+## 📸 Screenshots
+
+**Public storefront — skill market (customizable hero, four market tabs, searchable cards)**
+
+![Storefront — skill market](docs/demopage1.png)
+
+**Item detail modal — click any card to view summary, description, basic info, tags, and download**
+
+![Item detail modal](docs/demopage2.png)
+
+**Admin dashboard — edit skill / market display, package upload**
+
+![Admin dashboard — edit entry](docs/demopage3.png)
 
 ## ✨ Highlights
 
@@ -36,12 +51,12 @@ A self-hosted, intranet-ready **Octop market** serving skills, skillsets, plugin
 | 🗄️ | **Local-first** | All state in `data/market.db` (SQLite) and `data/packages/` — no internet needed at runtime |
 | 📦 | **Ready to test** | Demo data seeded on first boot: 10 skills, 3 skillsets, 6 plugins, 5 experts + valid example ZIPs |
 | 🐳 | **Docker-ready** | `python:3.13-slim` + gunicorn, non-root, `vim` preinstalled, `/healthz` health check, offline `docker save` bundle |
-| ✅ | **Tested** | 26 end-to-end automated tests (`python test_market.py`) |
+| ✅ | **Tested** | 31 end-to-end automated tests (`python test_market.py`) |
 
 ## 📖 Documentation
 
-- **[中文完整文档](README_CN.md)** — Chinese full guide (API fields, admin rules, ZIP validation, deployment, FAQ)
-- **[Full English Guide](README_EN.md)** — English translation of the complete guide
+- **[中文完整文档](docs/README_CN.md)** — Chinese full guide (API fields, admin rules, ZIP validation, deployment, FAQ)
+- **[Full English Guide](docs/README_EN.md)** — English translation of the complete guide
 - **[Server Deployment](deploy/README.md)** — offline deployment, backup/restore, ARM64 rebuild
 
 
@@ -104,7 +119,7 @@ Unpack the whole `octop-market` folder on a Linux server, then:
 ```bash
 sudo chown -R 1000:1000 /opt/octop-market/data
 cd /opt/octop-market/deploy
-docker load -i octop-market_1.0.3b1_linux-amd64.tar.gz
+docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
 ADMIN_PASSWORD='your-strong-password' docker compose up -d
 curl http://127.0.0.1:9000/healthz
 ```

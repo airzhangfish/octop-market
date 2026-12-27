@@ -1,7 +1,7 @@
 services:
   octop-market:
     build: .
-    image: octop-market:1.0.3b1
+    image: octop-market:1.0.3b2
     container_name: octop-market
     restart: unless-stopped
     ports:
