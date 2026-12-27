@@ -95,7 +95,7 @@ All public endpoints are read-only and require no login:
 | Plugins & Experts | `GET /api/market/plugins`, `GET /api/market/experts`, `/octop/market/{plugins,experts}/.../*.zip` |
 | Other | `GET /icons/{skills,plugins,experts,skillsets}/{slug}.svg`, `GET /healthz` |
 
-Unified categories: `研发设计` · `制造生产` · `经营分析` · `行政综合` · `工具`. Showcases: `hot` · `featured` · `newest` · `recommended` (with `trending` / `paid` fallback).
+Unified categories: `研发设计` · `制造生产` · `经营分析` · `行政综合` · `工具`. Showcases: `hot` · `featured` · `newest` · `recommended` (with `trending` / `paid` fallback too).
 
 ## 🐳 Docker
 
