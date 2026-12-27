@@ -1,7 +1,8 @@
 services:
   octop-market:
     build: .
-    image: octop-market:1.0.3b2
+    # 与 GitHub Container Registry 发布镜像同名：本地构建会覆盖该 tag，直接 up 则使用已拉取的 GHCR 镜像
+    image: ghcr.io/airzhangfish/octop-market:1.0.3b2
     container_name: octop-market
     restart: unless-stopped
     ports:

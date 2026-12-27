@@ -50,14 +50,14 @@ A self-hosted, intranet-ready **Octop market** serving skills, skillsets, plugin
 | 🛠️ | **Admin dashboard** | Full CRUD for skills, skillsets, plugins, experts; ZIP upload with safety checks; JSON catalog bulk import; system name & public origin settings |
 | 🗄️ | **Local-first** | All state in `data/market.db` (SQLite) and `data/packages/` — no internet needed at runtime |
 | 📦 | **Ready to test** | Demo data seeded on first boot: 10 skills, 3 skillsets, 6 plugins, 5 experts + valid example ZIPs |
-| 🐳 | **Docker-ready** | `python:3.13-slim` + gunicorn, non-root, `vim` preinstalled, `/healthz` health check, offline `docker save` bundle |
+| 🐳 | **Docker-ready** | `python:3.13-slim` + gunicorn, non-root, `vim` preinstalled, `/healthz` health check; image published as `ghcr.io/airzhangfish/octop-market:1.0.3b2` (+ offline `docker save` bundle) |
 | ✅ | **Tested** | 31 end-to-end automated tests (`python test_market.py`) |
 
 ## 📖 Documentation
 
 - **[中文完整文档](docs/README_CN.md)** — Chinese full guide (API fields, admin rules, ZIP validation, deployment, FAQ)
 - **[Full English Guide](docs/README_EN.md)** — English translation of the complete guide
-- **[Server Deployment](deploy/README.md)** — offline deployment, backup/restore, ARM64 rebuild
+- **[Server Deployment](deploy/README.md)** — GHCR pull / offline deployment, backup/restore, ARM64 rebuild
 
 
 ## 🚀 Quick Start
@@ -114,17 +114,19 @@ Configurable categories (default: `研发设计` · `制造生产` · `经营分
 
 ## 🐳 Docker
 
+The image is published to GitHub Container Registry: `ghcr.io/airzhangfish/octop-market:1.0.3b2`.
+
 Unpack the whole `octop-market` folder on a Linux server, then:
 
 ```bash
 sudo chown -R 1000:1000 /opt/octop-market/data
 cd /opt/octop-market/deploy
-docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+docker compose pull
 ADMIN_PASSWORD='your-strong-password' docker compose up -d
 curl http://127.0.0.1:9000/healthz
 ```
 
-`deploy/docker-compose.yml` maps `../data:/data` (the project's `data/` directory), so all data stays on the host. To build from source: `docker compose up -d --build`.
+`deploy/docker-compose.yml` references `ghcr.io/airzhangfish/octop-market:1.0.3b2` and maps `../data:/data` (the project's `data/` directory), so all data stays on the host. For air-gapped servers, skip `docker compose pull` and load the bundled `deploy/octop-market_1.0.3b2_linux-amd64.tar.gz` instead (`docker load -i ...`; it carries the same GHCR tag). To build from source instead: `docker compose up -d --build` (the root `docker-compose.yml` tags the local build with the same GHCR name).
 
 
 ## 🧪 Tests

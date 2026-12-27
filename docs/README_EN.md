@@ -203,34 +203,41 @@ To reset data: stop the service, delete `data/`, and start again to reinitialize
 
 ### 7.1 Docker (recommended for Linux servers)
 
-Based on `python:3.13-slim` + gunicorn (1 worker, 8 threads to avoid SQLite multi-process write contention), runs as non-root user `market` (uid 1000), maps container `/data` to **`octop-market/data`** in the project directory (`deploy/docker-compose.yml` uses `../data:/data`), and includes a `GET /healthz` health check.
+Based on `python:3.13-slim` + gunicorn (1 worker, 8 threads to avoid SQLite multi-process write contention), runs as non-root user `market` (uid 1000), maps container `/data` to **`octop-market/data`** in the project directory (`deploy/docker-compose.yml` uses `../data:/data`), and includes a `GET /healthz` health check. The image is published to GitHub Container Registry as **`ghcr.io/airzhangfish/octop-market:1.0.3b2`**.
 
-**Option A: offline deployment (no source checkout, no internet)** — unpack the entire `octop-market` folder on the server, then inside `deploy/`:
+**Option A: pull from GHCR (recommended when the server can reach ghcr.io)** — unpack the entire `octop-market` folder on the server, then inside `deploy/`:
 
 ```bash
 sudo chown -R 1000:1000 /opt/octop-market/data
 cd /opt/octop-market/deploy
-docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+docker compose pull               # pulls ghcr.io/airzhangfish/octop-market:1.0.3b2
 ADMIN_PASSWORD='your-strong-password' docker compose up -d
 curl http://127.0.0.1:9000/healthz
 ```
 
 Data lives directly in the project's `data/` directory (pre-populated with the current database, packages, and session secret); if `data/` is empty it is initialized automatically. See **`../deploy/README.md`** for directory permissions, backup/restore, custom ports, and ARM64 rebuilds.
 
-**Option B: build from source** (internet-connected machine):
+**Option A2: air-gapped offline deployment** — skip `docker compose pull` and load the bundled archive instead (it carries the same GHCR tag):
+
+```bash
+docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+ADMIN_PASSWORD='your-strong-password' docker compose up -d
+```
+
+**Option B: build from source** (internet-connected machine, Docker 20.10+ with compose plugin):
 
 ```bash
 cd octop-market
-docker compose up -d --build      # Docker 20.10+ with compose plugin
+docker compose up -d --build      # local build tagged with the same GHCR name
 ```
 
 **Equivalent manual `docker run`** (from the project root):
 
 ```bash
-docker build -t octop-market:1.0.3b2 .
+docker pull ghcr.io/airzhangfish/octop-market:1.0.3b2
 docker run -d --name octop-market --restart unless-stopped \
   -p 9000:9000 -v "$(pwd)/data:/data" -e ADMIN_PASSWORD='your-strong-password' \
-  octop-market:1.0.3b2
+  ghcr.io/airzhangfish/octop-market:1.0.3b2
 ```
 
 > Ensure `data/` is writable by uid 1000 (`sudo chown -R 1000:1000 data` on Linux).

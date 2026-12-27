@@ -1,6 +1,8 @@
 services:
   octop-market:
-    image: octop-market:1.0.3b2
+    # 已发布镜像：ghcr.io/airzhangfish/octop-market:1.0.3b2
+    # 联网执行 docker compose pull / up -d 直接拉取；纯内网可先 docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz（同 tag）
+    image: ghcr.io/airzhangfish/octop-market:1.0.3b2
     container_name: octop-market
     restart: unless-stopped
     ports:
@@ -13,5 +15,5 @@ services:
       TZ: Asia/Shanghai
     volumes:
       # 相对路径以本 yaml 所在目录（deploy/）为基准，../data 即项目根目录下的 data/
-      # 解压整个 octop-market 项目后，在 deploy/ 目录执行 docker compose up -d 即可
+      # 解压整个 octop-market 项目后，在 deploy/ 目录执行 docker compose up -d 即可（自动拉取/使用本地镜像）
       - ../data:/data

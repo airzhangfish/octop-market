@@ -225,34 +225,41 @@ python test_market.py     # 使用临时数据目录，不影响 data/ 下真实
 
 ### 7.1 Docker 部署（推荐，Linux 服务器）
 
-镜像基于 `python:3.13-slim` + gunicorn（单进程 8 线程，避免 SQLite 多进程写锁竞争），以非 root 用户 `market`（uid 1000）运行，容器内 `/data` 映射到项目目录下的 **`octop-market/data`**（`deploy/docker-compose.yml` 写为 `../data:/data`），内置 `GET /healthz` 健康检查。
+镜像基于 `python:3.13-slim` + gunicorn（单进程 8 线程，避免 SQLite 多进程写锁竞争），以非 root 用户 `market`（uid 1000）运行，容器内 `/data` 映射到项目目录下的 **`octop-market/data`**（`deploy/docker-compose.yml` 写为 `../data:/data`），内置 `GET /healthz` 健康检查。镜像已发布到 GitHub Container Registry：**`ghcr.io/airzhangfish/octop-market:1.0.3b2`**。
 
-**方式 A：服务器离线部署（无需源码、无需联网）** —— 把整个 `octop-market` 项目文件夹解压到服务器，在 `deploy/` 目录运行：
+**方式 A：服务器在线拉取 GHCR 镜像（推荐，服务器可访问 ghcr.io）** —— 把整个 `octop-market` 项目文件夹解压到服务器，在 `deploy/` 目录运行：
 
 ```bash
 sudo chown -R 1000:1000 /opt/octop-market/data
 cd /opt/octop-market/deploy
-docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+docker compose pull               # 拉取 ghcr.io/airzhangfish/octop-market:1.0.3b2
 ADMIN_PASSWORD='换成你的强密码' docker compose up -d
 curl http://127.0.0.1:9000/healthz
 ```
 
 数据就在项目 `data/` 目录内（已预置当前数据库、安装包与会话密钥）；若 `data/` 为空会自动初始化。目录权限、备份恢复、改端口、ARM64 重建等详见 **`../deploy/README.md`**。
 
-**方式 B：源码目录构建运行**（联网机器）：
+**方式 A2：纯内网离线部署（服务器无法访问 ghcr.io）** —— 跳过 `docker compose pull`，改用随项目提供的离线镜像包（与 GHCR 同 tag）：
+
+```bash
+docker load -i octop-market_1.0.3b2_linux-amd64.tar.gz
+ADMIN_PASSWORD='换成你的强密码' docker compose up -d
+```
+
+**方式 B：源码目录构建运行**（联网机器，需要 Docker 20.10+ 与 compose 插件）：
 
 ```bash
 cd octop-market
-docker compose up -d --build      # 需要 Docker 20.10+ 与 compose 插件
+docker compose up -d --build      # 本地构建并打上与 GHCR 相同的 tag
 ```
 
 **等价的手动 `docker run`（在项目根目录执行）**：
 
 ```bash
-docker build -t octop-market:1.0.3b2 .
+docker pull ghcr.io/airzhangfish/octop-market:1.0.3b2
 docker run -d --name octop-market --restart unless-stopped \
   -p 9000:9000 -v "$(pwd)/data:/data" -e ADMIN_PASSWORD='强密码' \
-  octop-market:1.0.3b2
+  ghcr.io/airzhangfish/octop-market:1.0.3b2
 ```
 
 > 宿主机目录映射时请保证 `data/` 对 uid 1000 可写（Linux 下 `sudo chown -R 1000:1000 data`）。
