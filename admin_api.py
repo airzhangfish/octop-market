@@ -8,9 +8,13 @@ from urllib.parse import urlparse
 from flask import Blueprint, current_app, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import (CATEGORIES, DEFAULT_SYSTEM_NAME, MAX_OTHER_ZIP_BYTES, MAX_SKILL_ZIP_BYTES,
+from config import (CATEGORIES, DEFAULT_FOOTER_TEXT, DEFAULT_HERO_BRAND, DEFAULT_HERO_ICON,
+                    DEFAULT_HERO_SUBTITLE, DEFAULT_HERO_TITLE, DEFAULT_SYSTEM_NAME,
+                    MAX_CATEGORIES, MAX_CATEGORY_NAME_LENGTH, MAX_FOOTER_TEXT_LENGTH,
+                    MAX_HERO_FIELD_LENGTH, MAX_OTHER_ZIP_BYTES, MAX_SKILL_ZIP_BYTES,
                     MAX_SYSTEM_NAME_LENGTH, RANKING_KINDS, SHOWCASE_KINDS, normalize_category)
-from db import get_db, get_setting, set_setting
+from db import (category_usage, delete_category_records, get_categories, get_db,
+                get_setting, rename_category_records, save_categories, set_setting)
 from market_api import (expert_download_url, package_abs, plugin_download_url)
 from seed import sync_skillset_experts
 from utils import (inspect_zip_bytes, is_http_url, loc_parts, localized, now_iso,
@@ -50,6 +54,11 @@ def login_required(fn):
 
 def _pkg_dir():
     return Path(current_app.config["PACKAGE_DIR"])
+
+
+def _category(db, value):
+    """按后台当前生效的分类列表归一分类值。"""
+    return normalize_category(value, get_categories(db))
 
 
 def _save_package(rel, data):
@@ -299,9 +308,19 @@ def _settings_payload():
         flag = "1" if (stored and check_password_hash(stored, "admin123")) else "0"
         set_setting(db, "password_is_default", flag)
         db.commit()
+    categories = get_categories(db)
+    usage = category_usage(db)
     return {
         "system_name": get_setting(db, "system_name", DEFAULT_SYSTEM_NAME),
         "max_system_name_length": MAX_SYSTEM_NAME_LENGTH,
+        "hero_icon": get_setting(db, "hero_icon", DEFAULT_HERO_ICON),
+        "hero_brand": get_setting(db, "hero_brand", DEFAULT_HERO_BRAND),
+        "hero_title": get_setting(db, "hero_title", DEFAULT_HERO_TITLE),
+        "hero_subtitle": get_setting(db, "hero_subtitle", DEFAULT_HERO_SUBTITLE),
+        "max_hero_field_length": MAX_HERO_FIELD_LENGTH,
+        "footer_text": get_setting(db, "footer_text", ""),
+        "default_footer_text": DEFAULT_FOOTER_TEXT,
+        "max_footer_text_length": MAX_FOOTER_TEXT_LENGTH,
         "public_origin": get_setting(db, "public_origin", ""),
         "effective_origin": origin,
         "env": {
@@ -310,9 +329,12 @@ def _settings_payload():
             "OCTOP_PORTAL_ORIGIN": origin,
             "OCTOP_MARKET_REMOTE_ORIGIN": origin,
         },
-        "categories": list(CATEGORIES),
-        "plugin_groups": list(CATEGORIES),
-        "expert_scenes": list(CATEGORIES),
+        "categories": categories,
+        "plugin_groups": categories,
+        "expert_scenes": categories,
+        "category_usage": usage,
+        "max_categories": MAX_CATEGORIES,
+        "max_category_name_length": MAX_CATEGORY_NAME_LENGTH,
         "showcase_kinds": list(RANKING_KINDS),
         "using_default_password": flag == "1",
         "data_dir": str(current_app.config["DATA_DIR"]),
@@ -338,6 +360,32 @@ def settings_put():
             return fail(f"系统名称不能超过 {MAX_SYSTEM_NAME_LENGTH} 个字符")
         set_setting(db, "system_name", name or DEFAULT_SYSTEM_NAME)
         messages.append("系统名称已保存")
+
+    hero_fields = (
+        ("hero_icon", DEFAULT_HERO_ICON),
+        ("hero_brand", DEFAULT_HERO_BRAND),
+        ("hero_title", DEFAULT_HERO_TITLE),
+        ("hero_subtitle", DEFAULT_HERO_SUBTITLE),
+    )
+    for key, default in hero_fields:
+        if key in data:
+            value = str(data.get(key) or "").strip()
+            if len(value) > MAX_HERO_FIELD_LENGTH:
+                return fail(f"{key} 不能超过 {MAX_HERO_FIELD_LENGTH} 个字符")
+            if key == "hero_icon" and value and not is_http_url(value):
+                # 允许 emoji / 简短图标文字，也允许 http(s) 图片地址
+                if len(value) > 32:
+                    return fail("hero_icon 图标文字过长（最多 32 个字符，或使用 http(s) 图片地址）")
+            set_setting(db, key, value or default)
+            messages.append("门面定制已保存")
+
+    if "footer_text" in data:
+        footer = str(data.get("footer_text") or "").strip()
+        if len(footer) > MAX_FOOTER_TEXT_LENGTH:
+            return fail(f"页脚文案不能超过 {MAX_FOOTER_TEXT_LENGTH} 个字符")
+        # 留空则回退默认模板（{system_name} 自动替换为系统名称）
+        set_setting(db, "footer_text", footer)
+        messages.append("页脚文案已保存")
 
     if "public_origin" in data:
         raw = str(data.get("public_origin") or "").strip().rstrip("/")
@@ -368,6 +416,119 @@ def settings_put():
     result = _settings_payload()
     result["messages"] = messages
     return ok(result)
+
+
+# ---------------------------------------------------------------------------
+# 分类管理（增删改分类，编辑时同步更新技能 / 技能包 / 插件 / 专家的分类）
+# ---------------------------------------------------------------------------
+def _clean_category_name(value):
+    name = str(value or "").strip()
+    if not name:
+        return None, "分类名称不能为空"
+    if len(name) > MAX_CATEGORY_NAME_LENGTH:
+        return None, f"分类名称不能超过 {MAX_CATEGORY_NAME_LENGTH} 个字符"
+    if any(ch in name for ch in "\r\n\t"):
+        return None, "分类名称不能包含换行或制表符"
+    return name, None
+
+
+def _categories_payload(db):
+    return {
+        "categories": get_categories(db),
+        "usage": category_usage(db),
+        "default_categories": list(CATEGORIES),
+        "max_categories": MAX_CATEGORIES,
+        "max_category_name_length": MAX_CATEGORY_NAME_LENGTH,
+    }
+
+
+@admin_bp.get("/categories")
+@login_required
+def categories_get():
+    return ok(_categories_payload(get_db()))
+
+
+@admin_bp.post("/categories")
+@login_required
+def categories_create():
+    db = get_db()
+    name, err = _clean_category_name(_body().get("name"))
+    if err:
+        return fail(err)
+    cats = get_categories(db)
+    if len(cats) >= MAX_CATEGORIES:
+        return fail(f"最多只能配置 {MAX_CATEGORIES} 个分类")
+    if any(c.casefold() == name.casefold() for c in cats):
+        return fail("分类名称已存在")
+    cats.append(name)
+    save_categories(db, cats)
+    db.commit()
+    payload = _categories_payload(db)
+    payload["message"] = f"分类「{name}」已添加"
+    return ok(payload)
+
+
+@admin_bp.put("/categories")
+@login_required
+def categories_rename():
+    db = get_db()
+    data = _body()
+    old_name, err = _clean_category_name(data.get("old_name"))
+    if err:
+        return fail(err)
+    new_name, err = _clean_category_name(data.get("new_name"))
+    if err:
+        return fail(err)
+    cats = get_categories(db)
+    if old_name not in cats:
+        return fail("分类不存在或已被修改，请刷新后重试", 404)
+    if old_name == new_name:
+        payload = _categories_payload(db)
+        payload["synced"] = {"skills": 0, "skillsets": 0, "plugins": 0, "experts": 0, "total": 0}
+        payload["message"] = "分类名称未变化"
+        return ok(payload)
+    if any(c.casefold() == new_name.casefold() for c in cats):
+        return fail("分类名称已存在")
+    counts = rename_category_records(db, old_name, new_name)
+    db.commit()
+    payload = _categories_payload(db)
+    payload["synced"] = counts
+    payload["message"] = f"分类「{old_name}」已改为「{new_name}」，同步更新 {counts['total']} 个条目"
+    return ok(payload)
+
+
+@admin_bp.delete("/categories")
+@login_required
+def categories_delete():
+    db = get_db()
+    data = _body()
+    name, err = _clean_category_name(data.get("name"))
+    if err:
+        return fail(err)
+    cats = get_categories(db)
+    if name not in cats:
+        return fail("分类不存在或已被修改，请刷新后重试", 404)
+    if len(cats) <= 1:
+        return fail("至少需要保留一个分类")
+    move_to = str(data.get("move_to") or "").strip()
+    usage = category_usage(db).get(name, {}) or {}
+    total = int(usage.get("total") or 0)
+    if total > 0 and not move_to:
+        return fail(
+            f"分类「{name}」下还有 {total} 个条目（技能 {usage.get('skills', 0)}、"
+            f"技能包 {usage.get('skillsets', 0)}、插件 {usage.get('plugins', 0)}、"
+            f"专家 {usage.get('experts', 0)}），请先指定要迁移到的分类"
+        )
+    if move_to:
+        if move_to == name or move_to not in cats:
+            return fail("迁移目标分类不存在")
+    counts = delete_category_records(db, name, move_to if total > 0 else None)
+    db.commit()
+    payload = _categories_payload(db)
+    payload["moved"] = counts
+    suffix = f"，{counts['total']} 个条目已迁移到「{move_to}」" if counts["total"] else ""
+    payload["message"] = f"分类「{name}」已删除{suffix}"
+    return ok(payload)
 
 
 # ---------------------------------------------------------------------------
@@ -438,7 +599,7 @@ def skills_create():
             str(data.get("version") or "0.1.0").strip() or "0.1.0",
             str(data.get("icon_url") or "").strip(), max(0, to_int(data.get("downloads"))),
             max(0, to_int(data.get("installs"))), max(0, to_int(data.get("stars"))),
-            normalize_category(data.get("category")), json.dumps(labels, ensure_ascii=False),
+            _category(db, data.get("category")), json.dumps(labels, ensure_ascii=False),
             1 if to_bool(data.get("published"), True) else 0, now, now,
         ),
     )
@@ -492,7 +653,7 @@ def skills_update(sid):
             max(0, to_int(data.get("downloads", row["downloads"]))),
             max(0, to_int(data.get("installs", row["installs"]))),
             max(0, to_int(data.get("stars", row["stars"]))),
-            normalize_category(text("category")), labels_text, rel,
+            _category(db, text("category")), labels_text, rel,
             1 if to_bool(data.get("published", bool(row["published"]))) else 0,
             now_iso(), sid,
         ),
@@ -592,7 +753,7 @@ def skillsets_create():
         (
             slug, display_name, display_name, display_name,
             summary, summary, str(data.get("description") or "").strip(),
-            str(data.get("icon_url") or "").strip(), normalize_category(data.get("scene")),
+            str(data.get("icon_url") or "").strip(), _category(db, data.get("scene")),
             str(data.get("sub_scene") or "").strip(), content, content,
             json.dumps(to_list(data.get("skill_slugs")), ensure_ascii=False),
             str(data.get("workflow_md") or ""), 1 if to_bool(data.get("published"), True) else 0,
@@ -647,7 +808,7 @@ def skillsets_update(sid):
         (
             slug, display_name, display_name, display_name,
             summary, summary, text("description"),
-            text("icon_url"), normalize_category(text("scene")), text("sub_scene"),
+            text("icon_url"), _category(db, text("scene")), text("sub_scene"),
             content, content, slugs_json, workflow, rel,
             1 if to_bool(data.get("published", bool(row["published"]))) else 0,
             now_iso(), sid,
@@ -750,7 +911,7 @@ def plugins_create():
         (
             pid, version, name, name, desc, desc,
             str(data.get("kind") or "tool").strip() or "tool", str(data.get("icon") or "").strip(),
-            normalize_category(data.get("group_name")),
+            _category(db, data.get("group_name")),
             json.dumps(to_list(data.get("requires")), ensure_ascii=False),
             str(data.get("download_url") or "").strip(),
             1 if to_bool(data.get("published"), True) else 0, now, now,
@@ -797,7 +958,7 @@ def plugins_update(pid):
            download_url=?, published=?, updated_at=? WHERE id=?""",
         (
             plugin_id, version, name, name, desc,
-            desc, text("kind") or "tool", text("icon"), normalize_category(text("group_name")),
+            desc, text("kind") or "tool", text("icon"), _category(db, text("group_name")),
             requires_json, rel, text("download_url"),
             1 if to_bool(data.get("published", bool(row["published"]))) else 0,
             now_iso(), pid,
@@ -924,7 +1085,7 @@ def experts_create():
         (
             slug, str(data.get("expert_id") or slug).strip() or slug, version,
             label, label, desc, desc, welcome, welcome,
-            normalize_category(data.get("scene")), str(data.get("sub_scene") or "").strip(),
+            _category(db, data.get("scene")), str(data.get("sub_scene") or "").strip(),
             str(data.get("icon_url") or "").strip(), str(data.get("icon_name") or "").strip(),
             str(data.get("color") or "").strip(), json.dumps(slugs, ensure_ascii=False),
             len(slugs), content, content,
@@ -1002,7 +1163,7 @@ def experts_update(eid):
         (
             slug, text("expert_id") or slug, version, label, label,
             desc, desc, welcome, welcome,
-            normalize_category(text("scene")), text("sub_scene"), text("icon_url"),
+            _category(db, text("scene")), text("sub_scene"), text("icon_url"),
             text("icon_name"), text("color"), slugs_json, skill_count,
             content, content, prompts_json, examples_json, rel,
             text("download_url"),
@@ -1123,7 +1284,7 @@ def import_catalog():
             requires = to_list(item.get("requires"))
             version = str(item.get("version") or "0.1.0").strip() or "0.1.0"
             kind = str(item.get("kind") or "tool").strip() or "tool"
-            group = normalize_category(item.get("group"))
+            group = _category(db, item.get("group"))
             stamp = str(item.get("updated_at") or now)
             existing = db.execute("SELECT id FROM plugins WHERE plugin_id = ?", (pid,)).fetchone()
             if existing:
@@ -1153,7 +1314,7 @@ def import_catalog():
             dz, de = single_loc(item.get("description"))
             wz, we = single_loc(item.get("welcome_message"))
             cz, ce = single_loc(item.get("content"))
-            scene = normalize_category(item.get("scene"))
+            scene = _category(db, item.get("scene"))
             sub_scene = str(item.get("sub_scene") or "").strip()
             icon_name = str(item.get("icon_name") or "").strip()
             color = str(item.get("color") or "").strip()

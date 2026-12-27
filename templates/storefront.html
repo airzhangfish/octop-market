@@ -11,9 +11,11 @@
     body { margin:0; font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:14px; color:var(--text); background:var(--bg); }
     a { color:var(--primary); text-decoration:none; }
     .hero { background: radial-gradient(700px 320px at 15% 10%, rgba(129,140,248,.45), transparent 60%), radial-gradient(600px 300px at 85% 90%, rgba(192,132,252,.35), transparent 60%), linear-gradient(135deg,#0f172a,#1e1b4b 55%,#312e81); color:#fff; padding:26px 24px 74px; }
-    .hero-inner { max-width:1180px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .hero-inner { max-width:1180px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
     .brand { display:flex; align-items:center; gap:12px; font-weight:700; font-size:17px; }
-    .logo { width:42px; height:42px; border-radius:13px; display:grid; place-items:center; font-size:22px; background:linear-gradient(135deg,#6366f1,#8b5cf6); box-shadow:0 8px 22px rgba(99,102,241,.45); }
+    .logo { width:42px; height:42px; border-radius:13px; display:grid; place-items:center; font-size:22px; overflow:hidden; background:linear-gradient(135deg,#6366f1,#8b5cf6); box-shadow:0 8px 22px rgba(99,102,241,.45); }
+    .logo img { width:100%; height:100%; object-fit:cover; display:block; }
+    .hero-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .admin-link { padding:9px 16px; border-radius:10px; background:rgba(255,255,255,.12); color:#fff; font-size:13px; border:1px solid rgba(255,255,255,.18); }
     .admin-link:hover { background:rgba(255,255,255,.2); }
     .hero-text { max-width:1180px; margin:30px auto 0; }
@@ -26,7 +28,8 @@
     .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:22px 0 14px; flex-wrap:wrap; }
     .toolbar h2 { margin:0; font-size:17px; }
     .toolbar .meta { color:var(--muted); font-size:12.5px; }
-    .search { padding:9px 14px; border:1px solid #dbe2ee; border-radius:10px; min-width:260px; font-family:inherit; font-size:13.5px; }
+    .toolbar-right { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .search { padding:9px 14px; border:1px solid #dbe2ee; border-radius:10px; min-width:240px; font-family:inherit; font-size:13.5px; }
     .search:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(79,70,229,.14); }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px,1fr)); gap:16px; }
     .card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:10px; transition:transform .16s, box-shadow .16s; position:relative; overflow:hidden; }
@@ -35,6 +38,11 @@
     .avatar { width:42px; height:42px; border-radius:12px; overflow:hidden; flex-shrink:0; display:grid; place-items:center; background:#eef2ff; font-size:20px; }
     .avatar img { width:100%; height:100%; object-fit:cover; display:block; }
     .title { font-weight:700; font-size:15px; line-height:1.35; }
+    .title a, .title .title-link { color:inherit; cursor:pointer; }
+    .title a:hover, .title .title-link:hover { color:var(--primary); text-decoration:underline; }
+    .card-main { display:flex; flex-direction:column; gap:10px; margin:-4px -6px; padding:4px 6px; border-radius:10px; cursor:pointer; transition:background .15s; }
+    .card-main:hover { background:rgba(79,70,229,.045); }
+    .card-main:hover .title-link { color:var(--primary); text-decoration:underline; }
     .sub { color:#94a3b8; font-size:11.5px; font-family:ui-monospace,Consolas,monospace; margin-top:2px; }
     .desc { color:#475569; font-size:13px; line-height:1.7; flex:1; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
     .chips { display:flex; flex-wrap:wrap; gap:5px; }
@@ -44,46 +52,95 @@
     .stats { color:#94a3b8; font-size:12px; }
     .btn { display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:9px; background:linear-gradient(135deg,var(--primary),#7c3aed); color:#fff; font-size:12.5px; font-weight:500; }
     .btn:hover { filter:brightness(1.07); }
-    .btn.ghost { background:#fff; color:#334155; border:1px solid #dbe2ee; }
     .empty { padding:56px 20px; text-align:center; color:#94a3b8; background:#fff; border:1px dashed #d9e1ef; border-radius:16px; }
     .loading { padding:56px 20px; text-align:center; color:#94a3b8; }
     .foot { text-align:center; color:#94a3b8; font-size:12.5px; padding:0 24px 36px; }
+    .foot a { color:#64748b; }
     .hidden { display:none !important; }
+    .modal-mask { position:fixed; inset:0; background:rgba(15,23,42,.56); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:20px; z-index:100; }
+    .modal { background:var(--surface); border-radius:18px; width:min(760px,100%); max-height:88vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 64px rgba(15,23,42,.3); }
+    .modal-head { display:flex; align-items:center; gap:14px; padding:20px 24px 16px; border-bottom:1px solid var(--border); }
+    .modal-head .avatar { width:52px; height:52px; border-radius:14px; font-size:24px; }
+    .modal-head h3 { margin:0; font-size:18px; line-height:1.35; }
+    .modal-head .sub { margin-top:4px; }
+    .modal-close { margin-left:auto; flex-shrink:0; border:0; background:#f1f5f9; color:#475569; width:32px; height:32px; border-radius:9px; font-size:18px; line-height:1; cursor:pointer; }
+    .modal-close:hover { background:#e2e8f0; }
+    .modal-body { padding:18px 24px 22px; overflow:auto; }
+    .modal-body h4 { margin:18px 0 8px; font-size:12.5px; color:#64748b; font-weight:700; letter-spacing:.4px; }
+    .modal-body h4:first-child { margin-top:0; }
+    .modal-body p { margin:0 0 10px; line-height:1.8; color:#334155; }
+    .modal-lead { color:#475569; font-size:13.5px; line-height:1.8; }
+    .kv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; }
+    .kv { background:#f8fafc; border:1px solid #eef2f7; border-radius:10px; padding:10px 12px; }
+    .kv span { display:block; color:#94a3b8; font-size:11.5px; }
+    .kv b { display:block; margin-top:3px; font-size:15px; color:#0f172a; }
+    .box { background:#f8fafc; border:1px solid #eef2f7; border-radius:12px; padding:12px 14px; }
+    .md { font-size:13.5px; line-height:1.85; color:#334155; }
+    .md-h { font-weight:700; font-size:14px; color:#0f172a; margin:8px 0 4px; }
+    .md-h:first-child { margin-top:0; }
+    .md-li { padding-left:4px; }
+    .md code { background:#eef2ff; color:#4338ca; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+    .prompt-item { padding:10px 12px; border-radius:10px; background:#fff; border:1px solid #e6eaf3; margin-bottom:8px; }
+    .prompt-item:last-child { margin-bottom:0; }
+    .prompt-item .pt { font-weight:600; font-size:13px; color:#0f172a; }
+    .prompt-item .pd { color:#64748b; font-size:12.5px; margin-top:4px; line-height:1.6; }
+    .prompt-item .pp { color:#475569; font-size:12.5px; margin-top:6px; padding:8px 10px; background:#f8fafc; border-radius:8px; white-space:pre-wrap; line-height:1.65; }
+    .modal-foot { padding:14px 24px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:10px; }
   </style>
 </head>
 <body>
   <header class="hero">
     <div class="hero-inner">
-      <div class="brand"><div class="logo">🐙</div><span>Octop AI Market</span></div>
-      <a class="admin-link" href="/admin">进入后台管理 →</a>
+      <div class="brand">
+        <div class="logo">{% if hero_icon.startswith('http://') or hero_icon.startswith('https://') %}<img src="{{ hero_icon }}" alt="">{% else %}{{ hero_icon }}{% endif %}</div>
+        <span>{{ hero_brand }}</span>
+      </div>
+      <div class="hero-actions">
+        <a class="admin-link" href="/admin">进入后台管理 →</a>
+      </div>
     </div>
     <div class="hero-text">
-      <h1>{{ system_name }}</h1>
-      <p>内网AI技能专家市场服务：提供SKILL技能、插件、AI专家下载。</p>
+      <h1>{{ hero_title }}</h1>
+      <p>{{ hero_subtitle }}</p>
     </div>
   </header>
 
   <main class="wrap">
     <div class="tabs">
-      <button class="tab active" data-tab="skills">🧩 技能市场</button>
+      <button class="tab active" data-tab="experts">👤 专家市场</button>
+      <button class="tab" data-tab="skills">🧩 技能市场</button>
+      <button class="tab" data-tab="skillsets">📦 技能包市场</button>
       <button class="tab" data-tab="plugins">🔌 插件市场</button>
-      <button class="tab" data-tab="experts">👤 专家市场</button>
     </div>
     <div class="toolbar">
-      <h2 id="sectionTitle">技能市场</h2>
-      <input class="search hidden" id="skillSearch" placeholder="搜索技能名称、描述…">
-      <span class="meta" id="sectionMeta"></span>
+      <h2 id="sectionTitle">专家市场</h2>
+      <div class="toolbar-right">
+        <input class="search hidden" id="skillSearch" placeholder="搜索名称、描述…">
+        <span class="meta" id="sectionMeta"></span>
+      </div>
     </div>
     <div id="content"><div class="loading">加载中…</div></div>
   </main>
-  <div class="foot">{{ system_name }} · Flask + SQLite · 仅供内网部署使用</div>
+  <div class="foot">{{ footer_text }}</div>
+
+  <div class="modal-mask hidden" id="detailMask" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="avatar" id="detailAvatar"></div>
+        <div><h3 id="detailTitle"></h3><div class="sub" id="detailSub"></div></div>
+        <button class="modal-close" id="detailClose" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="detailBody"></div>
+      <div class="modal-foot" id="detailFoot"></div>
+    </div>
+  </div>
 
   <script>
     const $ = s => document.querySelector(s);
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const loc = v => { if (!v) return ''; if (typeof v === 'string') return v; return v.zh || v.en || ''; };
     const origin = location.origin;
-    const state = { tab: 'skills', skills: [], plugins: [], experts: [], q: '', timer: null };
+    const state = { tab: 'experts', skills: [], skillsets: [], plugins: [], experts: [], q: '', timer: null };
 
     const GROUP = { '研发设计':'研发设计', '制造生产':'制造生产', '经营分析':'经营分析', '行政综合':'行政综合', '工具':'工具' };
     const SCENE = GROUP;
@@ -100,12 +157,31 @@
       const icon = s.iconUrl || (origin + '/icons/skills/' + encodeURIComponent(s.slug) + '.svg');
       const labels = s.labels && typeof s.labels === 'object' ? Object.keys(s.labels).filter(k => k !== 'tags') : [];
       return `<article class="card">
-        <div class="card-top"><div class="avatar"><img src="${esc(icon)}" alt="" onerror="this.src='${origin}/icons/skills/${encodeURIComponent(s.slug)}.svg'"></div>
-          <div><div class="title">${esc(name)}</div><div class="sub">${esc(s.slug)} · v${esc(s.version || '0.1.0')}</div></div></div>
-        <div class="desc">${esc(desc)}</div>
+        <div class="card-main" data-detail-kind="skills" data-detail-key="${esc(s.slug)}">
+          <div class="card-top"><div class="avatar"><img src="${esc(icon)}" alt="" onerror="this.src='${origin}/icons/skills/${encodeURIComponent(s.slug)}.svg'"></div>
+            <div><div class="title"><span class="title-link">${esc(name)}</span></div><div class="sub">${esc(s.slug)} · v${esc(s.version || '0.1.0')}</div></div></div>
+          <div class="desc">${esc(desc)}</div>
+        </div>
         <div class="chips">${s.category ? `<span class="chip">${esc(s.category)}</span>` : ''}${labels.map(k => `<span class="badge">${esc(k)}</span>`).join('')}</div>
         <div class="card-foot"><span class="stats">⬇ ${s.downloads || 0} · ★ ${s.stars || 0}</span>
           <a class="btn" href="/api/v1/download?slug=${encodeURIComponent(s.slug)}">下载 ZIP</a></div>
+      </article>`;
+    }
+
+    function cardSkillset(s) {
+      const name = s.displayName || s.name || s.slug;
+      const desc = s.summary || s.description || '暂无说明';
+      const icon = s.iconUrl || (origin + '/icons/skillsets/' + encodeURIComponent(s.slug) + '.svg');
+      const count = s.skillCount || (s.skillSlugs || []).length;
+      return `<article class="card">
+        <div class="card-main" data-detail-kind="skillsets" data-detail-key="${esc(s.slug)}">
+          <div class="card-top"><div class="avatar"><img src="${esc(icon)}" alt="" onerror="this.src='${origin}/icons/skillsets/${encodeURIComponent(s.slug)}.svg'"></div>
+            <div><div class="title"><span class="title-link">${esc(name)}</span></div><div class="sub">${esc(s.slug)}</div></div></div>
+          <div class="desc">${esc(desc)}</div>
+        </div>
+        <div class="chips">${s.scene ? `<span class="chip">${esc(SCENE[s.scene] || s.scene)}</span>` : ''}${s.subScene ? `<span class="chip">${esc(s.subScene)}</span>` : ''}<span class="badge">${count} 个技能</span></div>
+        <div class="card-foot"><span class="stats">技能包工作流</span>
+          <a class="btn" href="/api/v1/skillsets/${encodeURIComponent(s.slug)}/download">下载技能包</a></div>
       </article>`;
     }
 
@@ -115,9 +191,11 @@
       const icon = p.icon || '🧩';
       const isUrl = /^https?:\/\//i.test(icon);
       return `<article class="card">
-        <div class="card-top"><div class="avatar">${isUrl ? `<img src="${esc(icon)}" alt="">` : esc(icon)}</div>
-          <div><div class="title">${esc(name)}</div><div class="sub">${esc(p.id)} · v${esc(p.version)}</div></div></div>
-        <div class="desc">${esc(desc)}</div>
+        <div class="card-main" data-detail-kind="plugins" data-detail-key="${esc(p.id)}">
+          <div class="card-top"><div class="avatar">${isUrl ? `<img src="${esc(icon)}" alt="">` : esc(icon)}</div>
+            <div><div class="title"><span class="title-link">${esc(name)}</span></div><div class="sub">${esc(p.id)} · v${esc(p.version)}</div></div></div>
+          <div class="desc">${esc(desc)}</div>
+        </div>
         <div class="chips"><span class="chip">${esc(GROUP[p.group] || p.group || '其他')}</span><span class="chip">${esc(p.kind || 'tool')}</span>${(p.requires || []).map(r => `<span class="chip">${esc(r)}</span>`).join('')}</div>
         <div class="card-foot"><span class="stats">${p.updated_at ? '更新于 ' + esc(String(p.updated_at).slice(0, 10)) : ''}</span>
           <a class="btn" href="${esc(p.download_url)}">下载安装包</a></div>
@@ -130,9 +208,11 @@
       const icon = e.icon_url || (origin + '/icons/experts/' + encodeURIComponent(e.slug) + '.svg');
       const color = e.color || '#6366f1';
       return `<article class="card" style="border-top:3px solid ${esc(color)}">
-        <div class="card-top"><div class="avatar" style="box-shadow:inset 0 0 0 2px ${esc(color)}33"><img src="${esc(icon)}" alt="" onerror="this.src='${origin}/icons/experts/${encodeURIComponent(e.slug)}.svg'"></div>
-          <div><div class="title">${esc(name)}</div><div class="sub">${esc(e.slug)} · v${esc(e.version || '1.0.0')}</div></div></div>
-        <div class="desc">${esc(desc)}</div>
+        <div class="card-main" data-detail-kind="experts" data-detail-key="${esc(e.slug)}">
+          <div class="card-top"><div class="avatar" style="box-shadow:inset 0 0 0 2px ${esc(color)}33"><img src="${esc(icon)}" alt="" onerror="this.src='${origin}/icons/experts/${encodeURIComponent(e.slug)}.svg'"></div>
+            <div><div class="title"><span class="title-link">${esc(name)}</span></div><div class="sub">${esc(e.slug)} · v${esc(e.version || '1.0.0')}</div></div></div>
+          <div class="desc">${esc(desc)}</div>
+        </div>
         <div class="chips"><span class="chip">${esc(SCENE[e.scene] || e.scene || '未分类')}</span>${e.sub_scene ? `<span class="chip">${esc(e.sub_scene)}</span>` : ''}<span class="badge">${e.skill_count || (e.skill_slugs || []).length} 个配套技能</span></div>
         <div class="card-foot"><span class="stats">${(e.quick_prompts || []).length} 个快捷提示</span>
           <a class="btn" href="${esc(e.download_url)}">下载安装包</a></div>
@@ -141,19 +221,28 @@
 
     function render() {
       const meta = $('#sectionMeta'), content = $('#content');
-      if (state.tab === 'skills') {
-        const rows = state.skills;
-        meta.textContent = `共 ${rows.length} 个技能`;
-        content.innerHTML = rows.length ? `<div class="grid">${rows.map(cardSkill).join('')}</div>` : '<div class="empty">没有找到匹配的技能</div>';
-      } else if (state.tab === 'plugins') {
-        meta.textContent = `共 ${state.plugins.length} 个插件`;
-        content.innerHTML = state.plugins.length ? `<div class="grid">${state.plugins.map(cardPlugin).join('')}</div>` : '<div class="empty">暂无插件</div>';
-      } else {
+      if (state.tab === 'experts') {
         meta.textContent = `共 ${state.experts.length} 位专家`;
         content.innerHTML = state.experts.length ? `<div class="grid">${state.experts.map(cardExpert).join('')}</div>` : '<div class="empty">暂无专家</div>';
+      } else if (state.tab === 'skills') {
+        meta.textContent = `共 ${state.skills.length} 个技能`;
+        content.innerHTML = state.skills.length ? `<div class="grid">${state.skills.map(cardSkill).join('')}</div>` : '<div class="empty">没有找到匹配的技能</div>';
+      } else if (state.tab === 'skillsets') {
+        const q = state.q.toLowerCase();
+        const rows = q ? state.skillsets.filter(s => [s.slug, s.displayName, s.summary, s.scene].some(v => String(v || '').toLowerCase().includes(q))) : state.skillsets;
+        meta.textContent = `共 ${rows.length} 个技能包`;
+        content.innerHTML = rows.length ? `<div class="grid">${rows.map(cardSkillset).join('')}</div>` : '<div class="empty">暂无技能包</div>';
+      } else {
+        meta.textContent = `共 ${state.plugins.length} 个插件`;
+        content.innerHTML = state.plugins.length ? `<div class="grid">${state.plugins.map(cardPlugin).join('')}</div>` : '<div class="empty">暂无插件</div>';
       }
     }
 
+    async function loadExperts() {
+      $('#content').innerHTML = '<div class="loading">加载中…</div>';
+      try { const data = await getJSON('/api/market/experts'); state.experts = (data.data && data.data.items) || []; render(); }
+      catch (err) { $('#content').innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`; }
+    }
     async function loadSkills() {
       $('#content').innerHTML = '<div class="loading">加载中…</div>';
       try {
@@ -162,33 +251,194 @@
         render();
       } catch (err) { $('#content').innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`; }
     }
+    async function loadSkillsets() {
+      $('#content').innerHTML = '<div class="loading">加载中…</div>';
+      try {
+        const [data, skillData] = await Promise.all([
+          getJSON('/api/v1/skillsets?page=1&pageSize=100'),
+          state.skills.length ? Promise.resolve(null) : getJSON('/api/v1/search?limit=100').catch(() => null)
+        ]);
+        state.skillsets = data.skillSets || [];
+        if (skillData && skillData.results) state.skills = skillData.results;
+        render();
+      } catch (err) { $('#content').innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`; }
+    }
     async function loadPlugins() {
       $('#content').innerHTML = '<div class="loading">加载中…</div>';
       try { const data = await getJSON('/api/market/plugins'); state.plugins = (data.data && data.data.items) || []; render(); }
       catch (err) { $('#content').innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`; }
     }
-    async function loadExperts() {
-      $('#content').innerHTML = '<div class="loading">加载中…</div>';
-      try { const data = await getJSON('/api/market/experts'); state.experts = (data.data && data.data.items) || []; render(); }
-      catch (err) { $('#content').innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`; }
-    }
 
-    const TITLES = { skills: '技能市场', plugins: '插件市场', experts: '专家市场' };
+    const TITLES = { experts: '专家市场', skills: '技能市场', skillsets: '技能包市场', plugins: '插件市场' };
+    const SEARCH_HINTS = { skills: '搜索技能名称、描述…', skillsets: '搜索技能包名称、分类…' };
     document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
       state.tab = btn.dataset.tab;
+      state.q = '';
+      $('#skillSearch').value = '';
       $('#sectionTitle').textContent = TITLES[state.tab];
-      $('#skillSearch').classList.toggle('hidden', state.tab !== 'skills');
-      if (state.tab === 'skills') loadSkills();
-      else if (state.tab === 'plugins') loadPlugins();
-      else loadExperts();
+      const showSearch = state.tab === 'skills' || state.tab === 'skillsets';
+      $('#skillSearch').classList.toggle('hidden', !showSearch);
+      if (showSearch) $('#skillSearch').placeholder = SEARCH_HINTS[state.tab];
+      if (state.tab === 'experts') loadExperts();
+      else if (state.tab === 'skills') loadSkills();
+      else if (state.tab === 'skillsets') loadSkillsets();
+      else loadPlugins();
     }));
     $('#skillSearch').addEventListener('input', e => {
       state.q = e.target.value.trim();
       clearTimeout(state.timer);
-      state.timer = setTimeout(loadSkills, 250);
+      if (state.tab === 'skills') state.timer = setTimeout(loadSkills, 250);
+      else render();
     });
-    loadSkills();
+    /* ---------------- 点击标题查看详情弹窗 ---------------- */
+    const md = s => String(s || '').split(/\r?\n/).map(l => {
+      const t = esc(l);
+      if (/^#{1,6}\s/.test(t)) return `<div class="md-h">${t.replace(/^#{1,6}\s/, '')}</div>`;
+      if (/^[-*]\s/.test(t)) return `<div class="md-li">• ${t.replace(/^[-*]\s/, '')}</div>`;
+      return `<div>${t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')}</div>`;
+    }).join('');
+    const kv = (label, value) => `<div class="kv"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+    const h4 = text => `<h4>${esc(text)}</h4>`;
+    const avatarHtml = (icon, fallback) => {
+      if (icon && /^https?:\/\//i.test(icon)) return `<img src="${esc(icon)}" alt="" onerror="this.style.display='none'">`;
+      if (icon) return esc(icon);
+      return fallback ? `<img src="${esc(fallback)}" alt="" onerror="this.style.display='none'">` : '';
+    };
+
+    function expertDetail(e) {
+      const prompts = e.quick_prompts || [];
+      const examples = (e.task_examples && (e.task_examples.zh || e.task_examples.en)) || [];
+      const skills = e.skill_slugs || [];
+      let body = h4('简介') + `<p class="modal-lead">${esc(loc(e.description) || '暂无简介')}</p>`;
+      if (e.welcome_message) body += h4('欢迎语') + `<div class="box"><p style="margin:0">${esc(loc(e.welcome_message))}</p></div>`;
+      body += h4('基本信息') + '<div class="kv-grid">'
+        + kv('场景', SCENE[e.scene] || e.scene || '未分类')
+        + (e.sub_scene ? kv('子场景', e.sub_scene) : '')
+        + kv('版本', e.version || '1.0.0')
+        + kv('配套技能', e.skill_count || skills.length)
+        + kv('快捷提示', prompts.length)
+        + (e.updated_at ? kv('更新时间', String(e.updated_at).slice(0, 10)) : '')
+        + '</div>';
+      if (e.content) body += h4('专家设定 / 工作流') + `<div class="box md">${md(e.content)}</div>`;
+      if (skills.length) body += h4('配套技能') + `<div class="chips">${skills.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>`;
+      if (prompts.length) body += h4('快捷提示') + `<div class="box">${prompts.map(q => `<div class="prompt-item"><div class="pt">${esc(loc(q.title) || '提示')}</div>${loc(q.description) ? `<div class="pd">${esc(loc(q.description))}</div>` : ''}${loc(q.prompt) ? `<div class="pp">${esc(loc(q.prompt))}</div>` : ''}</div>`).join('')}</div>`;
+      if (examples.length) body += h4('任务示例') + `<div class="box">${examples.map(x => `<p style="margin:0 0 6px">• ${esc(x)}</p>`).join('')}</div>`;
+      return {
+        icon: e.icon_url,
+        fallback: origin + '/icons/experts/' + encodeURIComponent(e.slug) + '.svg',
+        color: e.color || '#6366f1',
+        title: loc(e.label) || e.slug,
+        sub: `${e.slug} · v${e.version || '1.0.0'}`,
+        body, download: e.download_url, downloadLabel: '下载安装包'
+      };
+    }
+
+    function skillDetail(s) {
+      const labels = s.labels && typeof s.labels === 'object' ? s.labels : {};
+      const tags = Array.isArray(labels.tags) ? labels.tags : [];
+      let body = h4('简介') + `<p class="modal-lead">${esc(s.summary || '暂无简介')}</p>`;
+      body += h4('描述') + `<div class="box md">${md(s.description || s.description_zh || '暂无描述')}</div>`;
+      body += h4('基本信息') + '<div class="kv-grid">'
+        + kv('分类', s.category || '未分类')
+        + kv('版本', s.version || '0.1.0')
+        + kv('下载', s.downloads || 0)
+        + kv('安装', s.installs || 0)
+        + kv('收藏', s.stars || 0)
+        + '</div>';
+      const chips = [];
+      if (labels.official) chips.push('<span class="badge">官方认证</span>');
+      tags.forEach(t => chips.push(`<span class="chip">${esc(t)}</span>`));
+      if (chips.length) body += h4('标签') + `<div class="chips">${chips.join('')}</div>`;
+      return {
+        icon: s.iconUrl,
+        fallback: origin + '/icons/skills/' + encodeURIComponent(s.slug) + '.svg',
+        title: s.displayName || s.name || s.slug,
+        sub: `${s.slug} · v${s.version || '0.1.0'}`,
+        body, download: '/api/v1/download?slug=' + encodeURIComponent(s.slug), downloadLabel: '下载 ZIP'
+      };
+    }
+
+    function skillsetDetail(s) {
+      const slugs = s.skillSlugs || [];
+      const nameOf = slug => {
+        const hit = (state.skills || []).find(x => x.slug === slug);
+        return hit ? `${hit.displayName || hit.name || slug} (${slug})` : slug;
+      };
+      let body = h4('简介') + `<p class="modal-lead">${esc(s.summary || '暂无说明')}</p>`;
+      body += h4('描述') + `<div class="box md">${md(s.description || s.summary || '暂无描述')}</div>`;
+      body += h4('基本信息') + '<div class="kv-grid">'
+        + kv('分类场景', SCENE[s.scene] || s.scene || '未分类')
+        + (s.subScene ? kv('子场景', s.subScene) : '')
+        + '</div>';
+      body += h4('包含技能') + (slugs.length
+        ? `<div class="chips">${slugs.map(x => `<span class="chip">${esc(nameOf(x))}</span>`).join('')}</div>`
+        : '<div class="box">暂无配套技能</div>');
+      const workflow = s.workflowMd || s.content || s.contentZh || '';
+      body += h4('工作流说明') + `<div class="box md">${workflow ? md(workflow) : '暂无工作流说明（可在后台「技能包管理」填写）'}</div>`;
+      return {
+        icon: s.iconUrl,
+        fallback: origin + '/icons/skillsets/' + encodeURIComponent(s.slug) + '.svg',
+        title: s.displayName || s.name || s.slug,
+        sub: s.slug,
+        body, download: '/api/v1/skillsets/' + encodeURIComponent(s.slug) + '/download', downloadLabel: '下载技能包'
+      };
+    }
+
+    function pluginDetail(p) {
+      const requires = p.requires || [];
+      let body = h4('简介') + `<p class="modal-lead">${esc(loc(p.description) || '暂无简介')}</p>`;
+      body += h4('基本信息') + '<div class="kv-grid">'
+        + kv('分类', GROUP[p.group] || p.group || '其他')
+        + kv('类型', p.kind || 'tool')
+        + kv('版本', p.version || '')
+        + (p.updated_at ? kv('更新时间', String(p.updated_at).slice(0, 10)) : '')
+        + '</div>';
+      if (requires.length) body += h4('依赖要求') + `<div class="chips">${requires.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>`;
+      return {
+        icon: p.icon || '🧩',
+        fallback: '',
+        title: loc(p.name) || p.id,
+        sub: `${p.id} · v${p.version || ''}`,
+        body, download: p.download_url, downloadLabel: '下载安装包'
+      };
+    }
+
+    function openDetail(kind, key) {
+      const list = state[kind] || [];
+      const idKey = kind === 'plugins' ? 'id' : 'slug';
+      const item = list.find(x => x[idKey] === key);
+      if (!item) return;
+      const d = kind === 'experts' ? expertDetail(item)
+        : kind === 'skills' ? skillDetail(item)
+        : kind === 'skillsets' ? skillsetDetail(item) : pluginDetail(item);
+      const $avatar = $('#detailAvatar');
+      $avatar.innerHTML = avatarHtml(d.icon, d.fallback);
+      $avatar.style.boxShadow = d.color ? `inset 0 0 0 2px ${d.color}33` : '';
+      $('#detailTitle').textContent = d.title;
+      $('#detailSub').textContent = d.sub;
+      $('#detailBody').innerHTML = d.body;
+      $('#detailBody').scrollTop = 0;
+      $('#detailFoot').innerHTML = `<button class="modal-close" id="detailCancel" style="margin-left:0;width:auto;padding:0 14px;height:34px;font-size:13px">关闭</button><a class="btn" href="${esc(d.download)}">${esc(d.downloadLabel)} ↓</a>`;
+      $('#detailCancel').addEventListener('click', closeDetail);
+      $('#detailMask').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeDetail() {
+      $('#detailMask').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+    $('#detailClose').addEventListener('click', closeDetail);
+    $('#detailMask').addEventListener('click', e => { if (e.target === $('#detailMask')) closeDetail(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+    $('#content').addEventListener('click', e => {
+      const box = e.target.closest('[data-detail-kind]');
+      if (!box) return;
+      e.preventDefault();
+      openDetail(box.dataset.detailKind, box.dataset.detailKey);
+    });
+
+    loadExperts();
   </script>
 </body>
 </html>

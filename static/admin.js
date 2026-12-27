@@ -9,18 +9,27 @@ const state = {
 const VIEW_META = {
   overview: { title: '概览', desc: '市场运行状态与 Octop 接入配置' },
   skills: { title: '技能管理', desc: '管理技能市场榜单、搜索条目与 SKILL 安装包' },
-  skillsets: { title: '技能集管理', desc: '管理「从技能市场导入」使用的技能集与工作流说明' },
+  skillsets: { title: '技能包管理', desc: '管理「技能包市场」的技能包与工作流说明' },
   plugins: { title: '插件管理', desc: '管理插件市场目录与插件安装包' },
   experts: { title: '专家管理', desc: '管理专家市场目录、专家内容与快捷提示' },
   import: { title: '导入目录', desc: '从 plugins.json / experts.json 批量导入目录条目' },
   settings: { title: '系统设置', desc: '配置系统名称、对外源站地址、管理员密码与查看服务信息' },
 };
 
-// 统一分类：技能分类、插件分组、专家/技能集场景共用；榜单写死四项
-const CATEGORIES = ['研发设计', '制造生产', '经营分析', '行政综合', '工具'];
+// 分类由后台「系统设置 → 分类管理」维护；榜单写死四项
+const DEFAULT_CATEGORIES = ['研发设计', '制造生产', '经营分析', '行政综合', '工具'];
 const KIND_LABELS = { hot: '热门', featured: '精选', newest: '最新', recommended: '推荐' };
-const GROUP_LABELS = Object.fromEntries(CATEGORIES.map(c => [c, c]));
-const SCENE_LABELS = GROUP_LABELS;
+function getCategories() {
+  const cats = state.data.settings && state.data.settings.categories;
+  return Array.isArray(cats) && cats.length ? cats : DEFAULT_CATEGORIES;
+}
+function categorySelect(current) {
+  const cats = getCategories();
+  return {
+    value: cats.includes(current) ? current : cats[0],
+    options: cats.map(c => ({ value: c, label: c })),
+  };
+}
 
 /* ---------- 小工具 ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -338,10 +347,10 @@ function paintOverview() {
   $('#pageActions').innerHTML = '<button class="btn" onclick="reloadCurrent()">↻ 刷新数据</button>';
 
   const cards = [
-    { key: 'skills', icon: '🧩', label: '技能', view: 'skills', tint: 'indigo' },
-    { key: 'skillsets', icon: '📦', label: '技能集', view: 'skillsets', tint: 'violet' },
-    { key: 'plugins', icon: '🔌', label: '插件', view: 'plugins', tint: 'sky' },
     { key: 'experts', icon: '👤', label: '专家', view: 'experts', tint: 'amber' },
+    { key: 'skills', icon: '🧩', label: '技能', view: 'skills', tint: 'indigo' },
+    { key: 'skillsets', icon: '📦', label: '技能包', view: 'skillsets', tint: 'violet' },
+    { key: 'plugins', icon: '🔌', label: '插件', view: 'plugins', tint: 'sky' },
   ];
   const statHtml = cards.map(c => {
     const s = ov[c.key];
@@ -365,9 +374,9 @@ function paintOverview() {
     ['GET', '/api/v1/search?q=&limit=', '技能搜索'],
     ['GET', '/api/v1/showcase/{kind}', '技能榜单（热门 / 精选 / 最新 / 推荐，另兼容 trending / paid 兜底）'],
     ['GET', '/api/v1/download?slug=', '技能安装包 ZIP'],
-    ['GET', '/api/v1/skillsets?page=&pageSize=', '技能集分页列表（SKILLSET_ORIGIN）'],
-    ['GET', '/api/v1/skillsets/{slug}', '技能集详情 JSON'],
-    ['GET', '/api/v1/skillsets/{slug}/download', '技能集压缩包（详情无 skillSlugs 时）'],
+    ['GET', '/api/v1/skillsets?page=&pageSize=', '技能包分页列表（SKILLSET_ORIGIN）'],
+    ['GET', '/api/v1/skillsets/{slug}', '技能包详情 JSON'],
+    ['GET', '/api/v1/skillsets/{slug}/download', '技能包压缩包（详情无 skillSlugs 时）'],
     ['GET', '/api/experts/hub?q=&scene=&skillset=', '专家中心卡片（结构同 Octop /api/experts/hub）'],
     ['GET', '/api/experts/hub/{slug}', '专家卡片详情 + content / quick_prompts'],
     ['GET', '/api/market/plugins', '插件目录 JSON'],
@@ -457,13 +466,13 @@ function openSkillModal(id) {
   const s = state.data.skills.find(x => x.id === id) || null;
   const editing = !!s;
   const v = (k, d = '') => (s ? (s[k] ?? d) : d);
-  const categoryOptions = CATEGORIES.map(c => ({ value: c, label: c }));
+  const catSel = categorySelect(v('category'));
   const body = `
     ${sectionTitle('基本信息')}
     ${field({ label: 'slug（唯一标识）', name: 'slug', value: v('slug'), required: true, placeholder: '如 weather', hint: '字母或数字开头，仅含字母、数字、点、下划线、短横线，最长 81 字符' })}
     ${field({ label: '版本 version', name: 'version', value: v('version', '0.1.0'), required: true })}
     ${field({ label: '显示名称 displayName', name: 'display_name', value: v('display_name'), placeholder: '如 天气查询', hint: '英文名称由后台自动保持与显示名称一致' })}
-    ${selectField({ label: '分类 category', name: 'category', value: v('category') || '工具', options: categoryOptions })}
+    ${selectField({ label: '分类 category', name: 'category', value: catSel.value, options: catSel.options })}
     ${field({ label: '图标 URL iconUrl', name: 'icon_url', value: v('icon_url'), placeholder: '留空自动生成本地字母头像', hint: '浏览器可直接访问的 http(s) 地址；留空使用本站 /icons 头像' })}
     ${sectionTitle('市场展示')}
     ${textareaField({ label: '简介 summary', name: 'summary', value: v('summary'), rows: 2, hint: '卡片简介优先使用 summary' })}
@@ -515,7 +524,7 @@ function deleteSkill(id) {
 }
 
 /* =========================================================================
-   技能集
+   技能包
    ========================================================================= */
 function filteredSkillsets() {
   const q = (state.filter.skillsets || '').trim().toLowerCase();
@@ -539,14 +548,14 @@ function skillsetRowHtml(s) {
     <td>${s.published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">已下架</span>'}</td>
     <td><div class="row-actions">
       <button class="btn btn-sm" onclick="openSkillsetModal(${s.id})">编辑</button>
-      <button class="btn btn-sm" data-upload="/skillsets/${s.id}/package" data-upload-label="技能集 ${esc(s.slug)} 压缩包">上传包</button>
+      <button class="btn btn-sm" data-upload="/skillsets/${s.id}/package" data-upload-label="技能包 ${esc(s.slug)} 压缩包">上传包</button>
       <button class="btn btn-sm btn-danger-ghost" onclick="deleteSkillset(${s.id})">删除</button>
     </div></td>
   </tr>`;
 }
 
 function paintSkillsets() {
-  $('#pageActions').innerHTML = '<button class="btn btn-primary" onclick="openSkillsetModal()">＋ 新增技能集</button>';
+  $('#pageActions').innerHTML = '<button class="btn btn-primary" onclick="openSkillsetModal()">＋ 新增技能包</button>';
   const rows = filteredSkillsets();
   $('#view').innerHTML = `<div class="panel list-panel">
     <div class="list-toolbar">
@@ -554,8 +563,8 @@ function paintSkillsets() {
       <div class="toolbar-meta">共 ${rows.length} 条${state.filter.skillsets ? '（已筛选）' : ''}</div>
     </div>
     <div class="table-scroll"><table class="data-table">
-      <thead><tr><th>技能集</th><th>分类</th><th>包含技能 skillSlugs</th><th>工作流说明</th><th>压缩包</th><th>状态</th><th>操作</th></tr></thead>
-      <tbody>${rows.map(skillsetRowHtml).join('') || '<tr><td colspan="7"><div class="empty">暂无技能集</div></td></tr>'}</tbody>
+      <thead><tr><th>技能包</th><th>分类</th><th>包含技能 skillSlugs</th><th>工作流说明</th><th>压缩包</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>${rows.map(skillsetRowHtml).join('') || '<tr><td colspan="7"><div class="empty">暂无技能包</div></td></tr>'}</tbody>
     </table></div>
   </div>`;
 }
@@ -564,12 +573,12 @@ function openSkillsetModal(id) {
   const s = state.data.skillsets.find(x => x.id === id) || null;
   const editing = !!s;
   const v = (k, d = '') => (s ? (s[k] ?? d) : d);
-  const categoryOptions = CATEGORIES.map(c => ({ value: c, label: c }));
+  const catSel = categorySelect(v('scene'));
   const body = `
     ${sectionTitle('基本信息')}
     ${field({ label: 'slug（唯一标识）', name: 'slug', value: v('slug'), required: true, placeholder: '如 office-boost', hint: '同 slug 的专家卡片会出现在 /api/experts/hub' })}
     ${field({ label: '显示名称 displayName', name: 'display_name', value: v('display_name'), placeholder: '如 办公效率增强包', hint: '英文名称由后台自动保持与显示名称一致' })}
-    ${selectField({ label: '分类 scene', name: 'scene', value: v('scene') || '工具', options: categoryOptions })}
+    ${selectField({ label: '分类 scene', name: 'scene', value: catSel.value, options: catSel.options })}
     ${field({ label: '子场景 subScene', name: 'sub_scene', value: v('sub_scene'), placeholder: '如 office' })}
     ${field({ label: '图标 URL iconUrl', name: 'icon_url', value: v('icon_url'), placeholder: '留空使用本站字母头像', hint: '须为 Octop 可访问的 http(s) 地址，或留空' })}
     ${checkField({ label: '发布到市场', name: 'published', checked: !s || s.published })}
@@ -585,9 +594,9 @@ function openSkillsetModal(id) {
     ${editing && s.has_package ? `<div class="field span-2"><div class="hint">当前压缩包：<code>${esc(s.package_file)}</code>（${fmtBytes(s.package_size)}）</div></div>` : ''}`;
 
   openFormModal({
-    title: editing ? '编辑技能集' : '新增技能集',
+    title: editing ? '编辑技能包' : '新增技能包',
     body,
-    submitText: editing ? '保存修改' : '创建技能集',
+    submitText: editing ? '保存修改' : '创建技能包',
     onSubmit: async (form) => {
       const val = serializeForm(form);
       const payload = {
@@ -601,7 +610,7 @@ function openSkillsetModal(id) {
         : await api('/skillsets', { method: 'POST', json: payload });
       const file = form.querySelector('input[name="package_file"]').files[0];
       if (file) { await uploadPackage('/skillsets/' + saved.id + '/package', file); }
-      toast(editing ? '技能集已更新' : '技能集已创建');
+      toast(editing ? '技能包已更新' : '技能包已创建');
       await reloadCurrent();
     },
   });
@@ -610,9 +619,9 @@ function openSkillsetModal(id) {
 function deleteSkillset(id) {
   const s = state.data.skillsets.find(x => x.id === id);
   if (!s) return;
-  confirmDelete(`确定删除技能集「${s.display_name || s.name || s.slug}」吗？操作不可恢复。`, async () => {
+  confirmDelete(`确定删除技能包「${s.display_name || s.name || s.slug}」吗？操作不可恢复。`, async () => {
     await api('/skillsets/' + id, { method: 'DELETE' });
-    toast('技能集已删除');
+    toast('技能包已删除');
     await reloadCurrent();
   });
 }
@@ -670,13 +679,13 @@ function openPluginModal(id) {
   const p = state.data.plugins.find(x => x.id === id) || null;
   const editing = !!p;
   const v = (k, d = '') => (p ? (p[k] ?? d) : d);
-  const groupOptions = CATEGORIES.map(c => ({ value: c, label: c }));
+  const groupSel = categorySelect(v('group_name'));
   const body = `
     ${sectionTitle('基本信息')}
     ${field({ label: '插件 id', name: 'plugin_id', value: v('plugin_id'), required: true, placeholder: '如 weather', hint: '字母或数字开头，仅含字母、数字、点、下划线、短横线，最长 81 字符' })}
     ${field({ label: '版本 version', name: 'version', value: v('version', '0.1.0'), required: true, hint: '必须与压缩包内 plugin.yaml 的 version 逐字一致' })}
     ${field({ label: '类型 kind', name: 'kind', value: v('kind', 'tool'), placeholder: 'tool' })}
-    ${selectField({ label: '分类 group', name: 'group_name', value: v('group_name') || '工具', options: groupOptions })}
+    ${selectField({ label: '分类 group', name: 'group_name', value: groupSel.value, options: groupSel.options })}
     ${field({ label: '图标 icon', name: 'icon', value: v('icon', '🧩'), placeholder: 'Emoji 或 http(s) 图片地址' })}
     ${field({ label: '依赖 requires', name: 'requires', value: (v('requires', []) || []).join(', '), span: true, placeholder: 'httpx>=0.27, feedparser>=6.0', hint: '用逗号分隔，可为空' })}
     ${checkField({ label: '发布到市场', name: 'published', checked: !p || p.published })}
@@ -771,14 +780,14 @@ function openExpertModal(id) {
   const e = state.data.experts.find(x => x.id === id) || null;
   const editing = !!e;
   const v = (k, d = '') => (e ? (e[k] ?? d) : d);
-  const sceneOptions = CATEGORIES.map(c => ({ value: c, label: c }));
+  const sceneSel = categorySelect(v('scene'));
   const examples = v('task_examples', { zh: [], en: [] }) || { zh: [], en: [] };
   const body = `
     ${sectionTitle('基本信息')}
     ${field({ label: 'slug（唯一标识）', name: 'slug', value: v('slug'), required: true, placeholder: '如 ops-engineer', hint: '须与压缩包内 manifest.json 的 id 一致' })}
     ${field({ label: '专家 id（可选）', name: 'expert_id', value: v('expert_id'), placeholder: '留空默认等于 slug' })}
     ${field({ label: '版本 version', name: 'version', value: v('version', '1.0.0'), required: true, hint: '用于安装包路径 /octop/market/experts/{slug}/{version}/…' })}
-    ${selectField({ label: '分类 scene', name: 'scene', value: v('scene') || '工具', options: sceneOptions })}
+    ${selectField({ label: '分类 scene', name: 'scene', value: sceneSel.value, options: sceneSel.options })}
     ${field({ label: '子场景 sub_scene', name: 'sub_scene', value: v('sub_scene'), placeholder: '如 devops' })}
     ${field({ label: '图标名 icon_name', name: 'icon_name', value: v('icon_name'), placeholder: '如 server / briefcase', hint: 'icon_url 为空时使用内置图标名' })}
     ${field({ label: '主题色 color', name: 'color', value: v('color'), placeholder: '#4f46e5' })}
@@ -919,7 +928,19 @@ function paintSettings() {
   const st = state.data.settings;
   const origin = st.public_origin || st.effective_origin;
   state.envText = `SKILL_MARKET_ORIGIN=${origin}\nSKILLSET_ORIGIN=${origin}\nOCTOP_PORTAL_ORIGIN=${origin}\nOCTOP_MARKET_REMOTE_ORIGIN=${origin}`;
-  const categories = (st.categories || st.plugin_groups || []).map(c => `<span class="chip">${esc(c)}</span>`).join('');
+  const categories = getCategories().map(c => `<span class="chip">${esc(c)}</span>`).join('');
+  const usage = st.category_usage || {};
+  const maxCatLen = st.max_category_name_length || 20;
+  const maxCats = st.max_categories || 30;
+  const catRows = getCategories().map((c, i) => {
+    const u = usage[c] || { skills: 0, skillsets: 0, plugins: 0, experts: 0, total: 0 };
+    return `<div class="cat-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed #e5e7eb">
+      <input class="control" style="max-width:220px" id="cat_${i}" value="${esc(c)}" maxlength="${maxCatLen}">
+      <button class="btn btn-sm" onclick="renameCategory(${i})">保存修改</button>
+      <button class="btn btn-sm btn-danger-ghost" onclick="deleteCategory(${i})">删除</button>
+      <span class="hint" style="margin-left:auto">技能 ${u.skills} · 技能包 ${u.skillsets} · 插件 ${u.plugins} · 专家 ${u.experts}</span>
+    </div>`;
+  }).join('');
   $('#view').innerHTML = `<div class="panel" style="margin-bottom:16px">
     <div class="panel-title">🏷️ 系统名称</div>
     <p class="panel-desc">显示在后台登录页、侧边栏与公开市场门面页的标题和品牌位置，最长 ${st.max_system_name_length || 60} 个字符。</p>
@@ -927,6 +948,29 @@ function paintSettings() {
       <input class="control" id="systemNameInput" maxlength="${st.max_system_name_length || 60}" value="${esc(st.system_name)}" placeholder="例如：XX公司私有市场"></div>
     <div class="hint" style="margin:8px 0 14px">留空则恢复默认名称；也可通过环境变量 <code>MARKET_SYSTEM_NAME</code> 设置首次初始化的默认值。</div>
     <button class="btn btn-primary" onclick="saveSystemName()">保存系统名称</button>
+  </div>
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-title">🏷️ 分类管理</div>
+    <p class="panel-desc">技能、技能包、插件、专家共用同一套分类。修改分类名称并保存后，会同步更新该分类下所有专家、技能、技能包、插件的分类配置；删除已被使用的分类时需指定迁移到的目标分类。最多 ${maxCats} 个分类，每个分类名称最长 ${maxCatLen} 个字符。</p>
+    <div class="cat-list">${catRows || '<div class="empty">暂无分类，请先添加</div>'}</div>
+    <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <div class="field" style="margin:0;min-width:240px"><label for="newCategoryInput">新增分类</label>
+        <input class="control" id="newCategoryInput" maxlength="${maxCatLen}" placeholder="输入新的分类名称"></div>
+      <button class="btn btn-primary" onclick="addCategory()">添加分类</button>
+    </div>
+    <div class="form-error" id="categoryError"></div>
+  </div>
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-title">🎨 门面定制</div>
+    <p class="panel-desc">定制公开市场门面页顶部 Hero 的图标、品牌文字、主标题与短介绍，以及页面底部文案。留空恢复默认值；主标题留空时跟随系统名称。</p>
+    <div class="form-grid">
+      ${field({ label: 'hero_icon（图标 emoji 或 http(s) 图片地址）', name: 'hero_icon', value: st.hero_icon, placeholder: '🐙', hint: '例如 🐙 或 https://example.com/logo.png' })}
+      ${field({ label: 'hero_brand（品牌文字）', name: 'hero_brand', value: st.hero_brand, placeholder: 'Octop AI Market' })}
+      ${field({ label: 'hero_title（主标题）', name: 'hero_title', value: st.hero_title, placeholder: '留空则跟随系统名称', span: true })}
+      ${textareaField({ label: 'hero_subtitle（短介绍）', name: 'hero_subtitle', value: st.hero_subtitle, rows: 2, span: true })}
+      ${textareaField({ label: 'footer_text（页脚文案）', name: 'footer_text', value: st.footer_text, rows: 2, span: true, placeholder: '留空使用默认：' + (st.default_footer_text || '{system_name} · Flask + SQLite · 仅供内网部署使用 · 点击任意条目标题查看详情'), hint: '支持 <code>{system_name}</code> 占位符（自动替换为系统名称），最长 ' + (st.max_footer_text_length || 300) + ' 个字符；留空保存即恢复默认' })}
+    </div>
+    <button class="btn btn-primary" onclick="saveStorefrontSettings()">保存门面定制</button>
   </div>
   <div class="grid-2">
     <div class="panel">
@@ -970,6 +1014,94 @@ async function saveSystemName() {
   } catch (e) { toast(e.message, 'error'); }
 }
 
+async function addCategory() {
+  const input = $('#newCategoryInput');
+  const name = (input ? input.value : '').trim();
+  const errEl = $('#categoryError');
+  if (errEl) errEl.textContent = '';
+  try {
+    const res = await api('/categories', { method: 'POST', json: { name } });
+    toast(res.message || '分类已添加');
+    await reloadCurrent();
+  } catch (e) {
+    if (errEl) errEl.textContent = e.message;
+    toast(e.message, 'error');
+  }
+}
+
+async function renameCategory(idx) {
+  const cats = getCategories();
+  const oldName = cats[idx];
+  if (oldName === undefined) return;
+  const input = $('#cat_' + idx);
+  const newName = (input ? input.value : '').trim();
+  const errEl = $('#categoryError');
+  if (errEl) errEl.textContent = '';
+  if (newName === oldName) { toast('分类名称未变化'); return; }
+  try {
+    const res = await api('/categories', { method: 'PUT', json: { old_name: oldName, new_name: newName } });
+    toast(res.message || '分类已更新');
+    await reloadCurrent();
+  } catch (e) {
+    if (errEl) errEl.textContent = e.message;
+    toast(e.message, 'error');
+  }
+}
+
+function openCategoryDeleteModal(name, moveOptions) {
+  const root = $('#modalRoot');
+  root.innerHTML = `<div class="modal-overlay"><div class="modal modal-sm">
+    <div class="modal-head"><h3>删除分类</h3><button type="button" class="icon-btn" id="catModalClose">✕</button></div>
+    <div class="modal-body">
+      <p>分类「${esc(name)}」下仍有条目，删除前请选择要迁移到的分类：</p>
+      <div class="field"><label for="catMoveTarget">迁移到</label>
+        <select class="control" id="catMoveTarget">${moveOptions.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+      </div>
+    </div>
+    <div class="form-error" id="catModalError" style="padding:0 22px 4px"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="catModalCancel">取消</button>
+      <button type="button" class="btn btn-danger" id="catModalConfirm">迁移并删除</button>
+    </div>
+  </div></div>`;
+  const close = () => { root.innerHTML = ''; };
+  $('#catModalClose').onclick = close;
+  $('#catModalCancel').onclick = close;
+  $('#catModalConfirm').onclick = async () => {
+    const moveTo = $('#catMoveTarget').value;
+    const btn = $('#catModalConfirm');
+    btn.disabled = true; btn.textContent = '处理中…';
+    try {
+      const res = await api('/categories', { method: 'DELETE', json: { name, move_to: moveTo } });
+      close();
+      toast(res.message || '分类已删除');
+      await reloadCurrent();
+    } catch (e) {
+      $('#catModalError').textContent = e.message;
+      btn.disabled = false; btn.textContent = '迁移并删除';
+    }
+  };
+}
+
+async function deleteCategory(idx) {
+  const cats = getCategories();
+  const name = cats[idx];
+  if (name === undefined) return;
+  if (cats.length <= 1) { toast('至少需要保留一个分类', 'error'); return; }
+  const u = (state.data.settings.category_usage || {})[name] || { total: 0 };
+  if (u.total > 0) { openCategoryDeleteModal(name, cats.filter(c => c !== name)); return; }
+  const errEl = $('#categoryError');
+  if (errEl) errEl.textContent = '';
+  try {
+    const res = await api('/categories', { method: 'DELETE', json: { name } });
+    toast(res.message || '分类已删除');
+    await reloadCurrent();
+  } catch (e) {
+    if (errEl) errEl.textContent = e.message;
+    toast(e.message, 'error');
+  }
+}
+
 async function saveOrigin() {
   const value = $('#publicOriginInput').value.trim();
   try {
@@ -993,6 +1125,21 @@ async function savePassword() {
     toast('管理员密码已更新');
     await reloadCurrent();
   } catch (e) { errEl.textContent = e.message; }
+}
+
+async function saveStorefrontSettings() {
+  const payload = {
+    hero_icon: ($('#f_hero_icon')?.value || '').trim(),
+    hero_brand: ($('#f_hero_brand')?.value || '').trim(),
+    hero_title: ($('#f_hero_title')?.value || '').trim(),
+    hero_subtitle: ($('#f_hero_subtitle')?.value || '').trim(),
+    footer_text: ($('#f_footer_text')?.value || '').trim(),
+  };
+  try {
+    await api('/settings', { method: 'PUT', json: payload });
+    toast('门面定制已保存，刷新市场门面页即可生效');
+    await reloadCurrent();
+  } catch (e) { toast('保存失败：' + e.message, 'error'); }
 }
 
 /* =========================================================================

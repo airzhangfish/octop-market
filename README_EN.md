@@ -27,6 +27,7 @@ After startup:
 | `http://<server-ip>:9000/admin` | Admin dashboard (default password `admin123`; change it in **System Settings** right after login) |
 | `http://<server-ip>:9000/healthz` | Health check |
 
+Storefront tabs from left to right: **Experts, Skills, Skill Packages, Plugins**. Click the title of any item to open a detail modal with its full information (summary, description/workflow, tags, related skills, download).
 On Windows you can double-click `run.bat`; on Linux/macOS run `bash run.sh`.
 
 ### Environment variables
@@ -119,23 +120,23 @@ After login, the left sidebar has seven pages:
 | --- | --- |
 | **Overview** | Counts for all four entity types, one-click copy of Octop env vars, showcase distribution chart, endpoint list, storage usage, default-password reminder |
 | **Skills** | Search; create / edit / delete; set download / install / star counts; upload or replace a `SKILL.md` package (showcases are hardcoded by the backend) |
-| **Skillsets** | Maintain display name, summary, category, sub-scene, workflow Markdown, Expert Hub `content`; empty `skillSlugs` falls back to archive delivery; upload skillset ZIP; auto-syncs same-slug expert card on save |
+| **Skill Packages** | Maintain display name, summary, category, sub-scene, workflow Markdown, Expert Hub `content`; empty `skillSlugs` falls back to archive delivery; upload skill package ZIP; auto-syncs same-slug expert card on save |
 | **Plugins** | Maintain display name, summary, category, dependencies, icon; upload plugin ZIP |
 | **Experts** | Maintain display name, summary, welcome message, `content`, quick prompts, task examples, and `featured` flag; upload expert ZIP |
 | **Import Catalog** | Upload `plugins.json` / `experts.json` for bulk import (rewrites download URLs to this host and replaces public icons) |
-| **System Settings** | Configure system name (applies to login page, sidebar, and storefront title), public origin, change admin password, inspect data directory and enum values |
+| **System Settings** | Configure system name, category management (add / rename / delete categories and sync all skills, packages, plugins, and experts in that category), storefront customization (Hero icon, brand text, main title, short intro, and footer text with `{system_name}` placeholder), public origin, change admin password, inspect data directory and enum values |
 
 ### Unified form rules
 
 All forms follow these rules (**database schema unchanged**); the backend reuses one value across the corresponding columns:
 
-1. **Unified categories**: skill `category`, plugin `group`, and expert/skillset `scene` share five options: `研发设计`, `制造生产`, `经营分析`, `行政综合`, `工具` (R&D & Design, Manufacturing, Business Analysis, General Administration, Tools).
+1. **Unified categories**: skill `category`, plugin `group`, and expert/skillset `scene` share one configurable set, defaulting to `研发设计`, `制造生产`, `经营分析`, `行政综合`, `工具` (R&D & Design, Manufacturing, Business Analysis, General Administration, Tools). Manage them in **System Settings → Category Management** (add, rename, or delete; up to 30 categories, 20 characters each). Renaming a category synchronously updates every skill, skill package, plugin, and expert under it; deleting a category in use requires choosing a target category for migration.
 2. **Hidden showcase field**: the backend always writes `hot / featured / newest / recommended`.
 3. **No English name field**: automatically identical to the display name (`name = display_name`, `display_name_en = display_name`, `name_en = name_zh`, `label_en = label_zh`).
 4. **Description merged with Chinese description**: entering "Description" writes both `description` and `description_zh`.
 5. **Summary merged with English summary**: one field populates both language columns.
 6. **Expert Hub content merged**: `content.zh` and `content.en` share one "Content" input; welcome message, task examples, and quick prompts are single-field as well.
-7. **Automatic normalization of existing data**: runs idempotently on startup (legacy English categories mapped to the five unified categories, language columns deduplicated, showcases rewritten) — no manual migration or schema change needed.
+7. **Automatic normalization of existing data**: runs idempotently on startup (legacy English categories mapped into the currently configured categories, language columns deduplicated, showcases rewritten) while preserving customized/renamed categories — no manual migration or schema change needed. Category configuration is stored as JSON under the `categories` key in the `settings` table.
 
 ### Package validation rules (checked on upload; invalid archives are rejected with a reason)
 

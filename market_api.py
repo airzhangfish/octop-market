@@ -29,8 +29,8 @@ from pathlib import Path
 
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
 
-from config import EXPERT_SCENES, SHOWCASE_KINDS
-from db import get_db, get_setting
+from config import SHOWCASE_KINDS
+from db import get_categories, get_db, get_setting
 from utils import (avatar_svg, build_zip_bytes, localized, parse_json)
 from utils import now_iso
 
@@ -304,14 +304,17 @@ def skillset_to_dict(row, origin=None, *, always_slugs=False):
         data["content"] = row["content_zh"]
     if row["content_en"]:
         data["contentEn"] = row["content_en"]
+    if row["workflow_md"]:
+        data["workflowMd"] = row["workflow_md"]
     if slugs or always_slugs:
         data["skillSlugs"] = slugs
     return data
 
 
-def _ordered_scenes(present):
-    known = [s for s in EXPERT_SCENES if s in present]
-    rest = sorted(s for s in present if s and s not in EXPERT_SCENES)
+def _ordered_scenes(present, categories):
+    """按后台分类顺序输出场景列表；不在配置中的历史值排在后面。"""
+    known = [s for s in categories if s in present]
+    rest = sorted(s for s in present if s and s not in categories)
     return known + rest
 
 
@@ -344,7 +347,7 @@ def skillsets_index():
     scene_rows = db.execute(
         "SELECT DISTINCT scene FROM skillsets WHERE published = 1 AND scene <> ''"
     ).fetchall()
-    scenes = _ordered_scenes({r["scene"] for r in scene_rows})
+    scenes = _ordered_scenes({r["scene"] for r in scene_rows}, get_categories(db))
     return jsonify({
         "skillSets": items,
         "total": total,
@@ -466,7 +469,10 @@ def experts_hub():
             r["slug"] for r in db.execute("SELECT slug FROM skillsets WHERE published = 1").fetchall()
         }
         rows = [r for r in rows if r["slug"] in skillset_slugs]
-    scenes = _ordered_scenes({(r["scene"] or "").strip() for r in rows if (r["scene"] or "").strip()})
+    scenes = _ordered_scenes(
+        {(r["scene"] or "").strip() for r in rows if (r["scene"] or "").strip()},
+        get_categories(db),
+    )
     items = [expert_hub_item(r, origin) for r in rows]
     if scene:
         items = [it for it in items if it["scene"].lower() == scene]

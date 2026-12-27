@@ -96,7 +96,18 @@ def create_app(test_config=None):
     # 页面
     # ------------------------------------------------------------------
     def _page_context():
-        return {"system_name": get_setting(get_db(), "system_name", config.DEFAULT_SYSTEM_NAME)}
+        db = get_db()
+        system_name = get_setting(db, "system_name", config.DEFAULT_SYSTEM_NAME)
+        footer_template = get_setting(db, "footer_text", "") or config.DEFAULT_FOOTER_TEXT
+        footer_text = footer_template.replace("{system_name}", system_name)
+        return {
+            "system_name": system_name,
+            "footer_text": footer_text,
+            "hero_icon": get_setting(db, "hero_icon", config.DEFAULT_HERO_ICON),
+            "hero_brand": get_setting(db, "hero_brand", config.DEFAULT_HERO_BRAND),
+            "hero_title": get_setting(db, "hero_title", "") or system_name,
+            "hero_subtitle": get_setting(db, "hero_subtitle", config.DEFAULT_HERO_SUBTITLE),
+        }
 
     @app.get("/")
     def storefront():

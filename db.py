@@ -4,7 +4,15 @@ import sqlite3
 
 from flask import current_app, g
 
-from config import RANKING_KINDS, normalize_category
+from config import CATEGORIES, RANKING_KINDS, normalize_category
+
+# 分类字段分布：技能 category / 技能包 scene / 插件 group_name / 专家 scene
+CATEGORY_COLUMNS = (
+    ("skills", "category"),
+    ("skillsets", "scene"),
+    ("plugins", "group_name"),
+    ("experts", "scene"),
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -184,6 +192,74 @@ def set_setting(conn, key, value):
     )
 
 
+def get_categories(conn):
+    """读取后台配置的分类列表；未配置或数据损坏时回退默认五类。"""
+    raw = get_setting(conn, "categories", "")
+    if raw:
+        try:
+            values = json.loads(raw)
+        except (TypeError, ValueError):
+            values = None
+        if isinstance(values, list):
+            cats, seen = [], set()
+            for item in values:
+                name = str(item or "").strip()
+                if not name or name in seen:
+                    continue
+                seen.add(name)
+                cats.append(name)
+            if cats:
+                return cats
+    return list(CATEGORIES)
+
+
+def save_categories(conn, categories):
+    set_setting(conn, "categories", json.dumps(list(categories), ensure_ascii=False))
+
+
+def category_usage(conn):
+    """统计每个分类在技能、技能包、插件、专家表中的条目数。"""
+    usage = {c: {"skills": 0, "skillsets": 0, "plugins": 0, "experts": 0, "total": 0}
+             for c in get_categories(conn)}
+    for table, column in CATEGORY_COLUMNS:
+        for row in conn.execute(
+            f"SELECT {column} AS name, COUNT(*) AS count FROM {table} GROUP BY {column}"
+        ):
+            bucket = usage.get(row["name"] or "")
+            if bucket is None:
+                continue
+            count = int(row["count"] or 0)
+            bucket[table] = count
+            bucket["total"] += count
+    return usage
+
+
+def rename_category_records(conn, old_name, new_name):
+    """重命名分类并同步四张表里的分类字段（不提交事务）。"""
+    counts = {}
+    for table, column in CATEGORY_COLUMNS:
+        cur = conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", (new_name, old_name))
+        counts[table] = max(cur.rowcount, 0)
+    cats = [new_name if c == old_name else c for c in get_categories(conn)]
+    save_categories(conn, cats)
+    counts["total"] = sum(counts[t] for t, _ in CATEGORY_COLUMNS)
+    return counts
+
+
+def delete_category_records(conn, name, move_to=None):
+    """删除分类；move_to 存在时把该分类下的条目迁移到目标分类（不提交事务）。"""
+    counts = {t: 0 for t, _ in CATEGORY_COLUMNS}
+    if move_to:
+        for table, column in CATEGORY_COLUMNS:
+            cur = conn.execute(
+                f"UPDATE {table} SET {column} = ? WHERE {column} = ?", (move_to, name)
+            )
+            counts[table] = max(cur.rowcount, 0)
+    save_categories(conn, [c for c in get_categories(conn) if c != name])
+    counts["total"] = sum(counts.values())
+    return counts
+
+
 def _collapse_loc(value):
     """把 Localized 对象折叠为单语字符串。"""
     if isinstance(value, dict):
@@ -216,12 +292,13 @@ def normalize_legacy_data(conn):
     统一分类、固定技能所属榜单，并让所有中英文列复用同一份填写内容。
     """
     changed = False
+    categories = get_categories(conn)
 
     # 技能：name = display_name，description_zh = description，category 归一
     for r in conn.execute("SELECT * FROM skills").fetchall():
         name = r["display_name"] or r["name"] or ""
         desc = r["description"] or r["description_zh"] or ""
-        cat = normalize_category(r["category"])
+        cat = normalize_category(r["category"], categories)
         if (r["name"], r["description_zh"], r["category"]) != (name, desc, cat):
             conn.execute(
                 "UPDATE skills SET name=?, description_zh=?, category=? WHERE id=?",
@@ -250,7 +327,7 @@ def normalize_legacy_data(conn):
         name = r["display_name"] or r["name"] or ""
         summary = r["summary"] or r["description"] or ""
         content = r["content_zh"] or r["content_en"] or ""
-        scene = normalize_category(r["scene"])
+        scene = normalize_category(r["scene"], categories)
         cols = {
             "display_name": name, "display_name_en": name, "name": name,
             "summary": summary, "summary_en": summary,
@@ -267,7 +344,7 @@ def normalize_legacy_data(conn):
     for r in conn.execute("SELECT * FROM plugins").fetchall():
         name = r["name_zh"] or r["name_en"] or ""
         desc = r["description_zh"] or r["description_en"] or ""
-        group = normalize_category(r["group_name"])
+        group = normalize_category(r["group_name"], categories)
         if (r["name_zh"], r["name_en"], r["description_zh"], r["description_en"], r["group_name"]) != (
                 name, name, desc, desc, group):
             conn.execute(
@@ -283,7 +360,7 @@ def normalize_legacy_data(conn):
         desc = r["description_zh"] or r["description_en"] or ""
         welcome = r["welcome_message_zh"] or r["welcome_message_en"] or ""
         content = r["content_zh"] or r["content_en"] or ""
-        scene = normalize_category(r["scene"])
+        scene = normalize_category(r["scene"], categories)
         prompts_json = _normalize_prompts_json(r["quick_prompts"])
         if prompts_json is None:
             prompts_json = r["quick_prompts"]

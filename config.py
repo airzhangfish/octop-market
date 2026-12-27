@@ -18,6 +18,18 @@ DEFAULT_ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 DEFAULT_SYSTEM_NAME = os.environ.get("MARKET_SYSTEM_NAME", "Octop 私有市场")
 MAX_SYSTEM_NAME_LENGTH = 60
 
+# 门面页 hero 可定制项（后台「系统设置」维护，复用 settings 表）
+DEFAULT_HERO_ICON = "🐙"
+DEFAULT_HERO_BRAND = "Octop AI Market"
+DEFAULT_HERO_TITLE = ""      # 留空时跟随 system_name
+DEFAULT_HERO_SUBTITLE = "内网AI技能专家市场服务：提供SKILL技能、插件、AI专家下载。"
+MAX_HERO_FIELD_LENGTH = 200
+
+# 门面页底部文案（后台「门面定制」维护；留空使用默认：{system_name} · 固定后缀）
+DEFAULT_FOOTER_SUFFIX = "Flask + SQLite · 仅供内网部署使用 · 点击任意条目标题查看详情"
+DEFAULT_FOOTER_TEXT = "{system_name} · " + DEFAULT_FOOTER_SUFFIX
+MAX_FOOTER_TEXT_LENGTH = 300
+
 # 可选：固定会话密钥；留空时自动生成并持久化到 data/secret.key
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
@@ -29,9 +41,12 @@ MAX_ZIP_ENTRIES = 2000                          # 解压后条目数上限
 MAX_ZIP_UNCOMPRESSED = 64 * 1024 * 1024         # 解压后总体积上限 64 MiB
 MAX_CATALOG_BYTES = 1024 * 1024                 # 目录响应 <= 1 MiB
 
-# 统一分类：技能 category / 插件 group / 专家与技能集 scene 全部使用同一套分类
+# 统一分类默认值：技能 category / 插件 group / 专家与技能集 scene 共用同一套分类
+# 实际生效的分类保存在 settings 表的 categories（JSON 数组），可在后台「分类管理」增删改
 CATEGORIES = ("研发设计", "制造生产", "经营分析", "行政综合", "工具")
 DEFAULT_CATEGORY = "工具"
+MAX_CATEGORIES = 30
+MAX_CATEGORY_NAME_LENGTH = 20
 PLUGIN_GROUPS = CATEGORIES
 EXPERT_SCENES = CATEGORIES
 
@@ -48,12 +63,22 @@ LEGACY_CATEGORY_MAP = {
 }
 
 
-def normalize_category(value):
-    """把任意分类值归一到统一的五个分类之一。"""
+def normalize_category(value, categories=None):
+    """把任意分类值归一到当前生效的分类列表之一。
+
+    categories 为空时退回默认五类；未知值优先按旧英文分类映射，仍无法匹配时
+    落到默认分类「工具」（若已被重命名则落到当前第一个分类）。
+    """
+    cats = [str(c).strip() for c in (categories or ()) if str(c).strip()] or list(CATEGORIES)
     v = str(value or "").strip()
-    if v in CATEGORIES:
+    if v in cats:
         return v
-    return LEGACY_CATEGORY_MAP.get(v.lower(), DEFAULT_CATEGORY)
+    mapped = LEGACY_CATEGORY_MAP.get(v.lower())
+    if mapped in cats:
+        return mapped
+    if DEFAULT_CATEGORY in cats:
+        return DEFAULT_CATEGORY
+    return cats[0]
 
 
 # 后台写死的技能所属榜单（前端隐藏填写项，后端固定写入这四项）

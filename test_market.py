@@ -157,6 +157,7 @@ class TestSkillsets(BaseCase):
             self.assertIsInstance(it["skillCount"], int)
             self.assertIn("scene", it)
             self.assertIn("subScene", it)
+            self.assertTrue(it.get("workflowMd"))
         page2 = self.client.get("/api/v1/skillsets?page=2&pageSize=2").get_json()
         self.assertEqual(len(page2["skillSets"]), 1)
         slugs = [x["slug"] for x in body["skillSets"] + page2["skillSets"]]
@@ -708,6 +709,269 @@ class TestAdminCrudAndUploads(BaseCase):
         self.assertLessEqual(len(r.data), 1024 * 1024)
         for it in r.get_json()["data"]["items"]:
             self.assertFalse(str(it.get("icon") or "").startswith("http://"))
+
+
+class TestStorefrontCustomization(BaseCase):
+    def test_hero_settings_and_pages(self):
+        self.login()
+        st = self.client.get("/admin/api/settings").get_json()["data"]
+        self.assertEqual(st["hero_icon"], "🐙")
+        self.assertEqual(st["hero_brand"], "Octop AI Market")
+        self.assertEqual(st["hero_title"], "")
+        self.assertIn("内网AI技能专家市场服务", st["hero_subtitle"])
+        self.assertEqual(st["footer_text"], "")
+        self.assertIn("{system_name}", st["default_footer_text"])
+        default_foot = ('<div class="foot">Octop 私有市场 · Flask + SQLite · 仅供内网部署使用 · '
+                        '点击任意条目标题查看详情</div>')
+        self.assertIn(default_foot, self.client.get("/").get_data(as_text=True))
+
+        payload = {
+            "hero_icon": "🚀",
+            "hero_brand": "My Market Brand",
+            "hero_title": "我的私有市场",
+            "hero_subtitle": "内网技能与专家一站式入口",
+        }
+        r = self.client.put("/admin/api/settings", json=payload)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        st = r.get_json()["data"]
+        for k, v in payload.items():
+            self.assertEqual(st[k], v)
+
+        page = self.client.get("/").get_data(as_text=True)
+        for v in payload.values():
+            self.assertIn(v, page)
+        self.assertIn("点击任意条目标题查看详情", page)
+        self.assertNotIn("/storedetail", page)
+        self.assertEqual(self.client.get("/storedetail").status_code, 404)
+
+        # 主标题留空时跟随系统名称
+        r = self.client.put("/admin/api/settings", json={"hero_title": ""})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("<h1>Octop 私有市场</h1>", self.client.get("/").get_data(as_text=True))
+
+        # 图标支持 http(s) 图片地址，拒绝过长非地址文本
+        self.assertEqual(self.client.put("/admin/api/settings", json={"hero_icon": "x" * 40}).status_code, 400)
+        r = self.client.put("/admin/api/settings", json={"hero_icon": "https://example.com/logo.png"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('<img src="https://example.com/logo.png"', self.client.get("/").get_data(as_text=True))
+
+        # 页脚文案可配置，支持 {system_name} 占位符，留空恢复默认，输出经 HTML 转义
+        r = self.client.put("/admin/api/settings", json={"footer_text": "© {system_name} · 内网私有部署"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["footer_text"], "© {system_name} · 内网私有部署")
+        self.assertIn('<div class="foot">© Octop 私有市场 · 内网私有部署</div>',
+                      self.client.get("/").get_data(as_text=True))
+        self.assertEqual(
+            self.client.put("/admin/api/settings", json={"footer_text": "x" * 301}).status_code, 400)
+        r = self.client.put("/admin/api/settings", json={"footer_text": "<b>raw</b>"})
+        self.assertEqual(r.status_code, 200)
+        escaped_page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('<div class="foot">&lt;b&gt;raw&lt;/b&gt;</div>', escaped_page)
+        self.assertNotIn("<b>raw</b>", escaped_page)
+        r = self.client.put("/admin/api/settings", json={"footer_text": ""})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('<div class="foot">Octop 私有市场 · Flask + SQLite · 仅供内网部署使用 · 点击任意条目标题查看详情</div>',
+                      self.client.get("/").get_data(as_text=True))
+
+    def test_storefront_tabs_order_and_skillset_tab(self):
+        page = self.client.get("/").get_data(as_text=True)
+        tabs = re.findall(r'data-tab="([a-z]+)"', page)
+        self.assertEqual(tabs, ["experts", "skills", "skillsets", "plugins"])
+        for label in ("专家市场", "技能市场", "技能包市场", "插件市场"):
+            self.assertIn(label, page)
+        # 四类市场的标题均可点击弹出详情
+        for kind in ("experts", "skills", "skillsets", "plugins"):
+            self.assertIn(f'class="card-main" data-detail-kind="{kind}"', page)
+        # 点击区覆盖「头像 + 标题 + 简介」，标签与下载按钮在热区之外
+        self.assertEqual(page.count('class="card-main"'), 4)
+        self.assertEqual(page.count('<div class="desc">${esc(desc)}</div>'), 4)
+        self.assertIn('<span class="title-link">', page)
+        for fn in ("openDetail", "closeDetail", "expertDetail", "skillDetail", "skillsetDetail", "pluginDetail"):
+            self.assertIn(fn, page)
+        self.assertIn('id="detailMask"', page)
+        for field in ("e.content", "e.quick_prompts", "e.task_examples", "e.welcome_message",
+                      "s.description || s.description_zh", "s.skillSlugs", "s.workflowMd", "p.requires"):
+            self.assertIn(field, page)
+        for label in ("'简介'", "'描述'", "'包含技能'", "'工作流说明'"):
+            self.assertIn(label, page)
+        # 技能包市场对应后台技能包管理（/api/v1/skillsets）
+        self.assertIn("/api/v1/skillsets?page=1&pageSize=100", page)
+        self.assertGreaterEqual(len(self.client.get("/api/v1/skillsets").get_json()["skillSets"]), 1)
+
+    def test_admin_menu_order_and_skill_package_labels(self):
+        self.login()
+        page = self.client.get("/admin").get_data(as_text=True)
+        labels = re.findall(r'class="nav-label">([^<]+)<', page)
+        self.assertEqual(
+            labels,
+            ["概览", "专家管理", "技能管理", "技能包管理", "插件管理", "导入目录", "系统设置"],
+        )
+        self.assertNotIn("技能集管理", page)
+        js = (Path(__file__).resolve().parent / "static" / "admin.js").read_text(encoding="utf-8")
+        self.assertIn("技能包管理", js)
+        self.assertNotIn("技能集", js)
+        self.assertIn("门面定制", js)
+        self.assertIn("footer_text", js)
+        self.assertIn("页脚文案", js)
+        self.assertIn("saveStorefrontSettings", js)
+
+
+class TestCategoryManagement(BaseCase):
+    def test_category_add_rename_sync_and_delete(self):
+        self.login()
+        # 默认分类与使用统计
+        r = self.client.get("/admin/api/categories")
+        self.assertEqual(r.status_code, 200)
+        data = r.get_json()["data"]
+        self.assertEqual(tuple(data["categories"]), CATEGORIES)
+        self.assertEqual(tuple(data["default_categories"]), CATEGORIES)
+        self.assertEqual(data["max_categories"], 30)
+        self.assertEqual(data["max_category_name_length"], 20)
+        self.assertEqual(set(data["usage"]), set(CATEGORIES))
+
+        # 校验：空、超长、重复
+        self.assertEqual(self.client.post("/admin/api/categories", json={"name": "  "}).status_code, 400)
+        self.assertEqual(self.client.post("/admin/api/categories", json={"name": "分" * 21}).status_code, 400)
+        self.assertEqual(self.client.post("/admin/api/categories", json={"name": "工具"}).status_code, 400)
+        r = self.client.post("/admin/api/categories", json={"name": "测试分类"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["categories"][-1], "测试分类")
+        self.assertEqual(self.client.post("/admin/api/categories", json={"name": "测试分类"}).status_code, 400)
+
+        # 在四类条目上使用新分类
+        r = self.client.post("/admin/api/skills", json={
+            "slug": "cat-skill", "display_name": "分类技能", "version": "0.1.0",
+            "summary": "演示", "category": "测试分类", "labels": {},
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["category"], "测试分类")
+        r = self.client.post("/admin/api/skillsets", json={
+            "slug": "cat-kit", "display_name": "分类技能包", "scene": "测试分类",
+            "skill_slugs": "weather", "workflow_md": "# Demo\n\n1. 步骤一\n2. 步骤二\n",
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["scene"], "测试分类")
+        r = self.client.post("/admin/api/plugins", json={
+            "plugin_id": "cat-plugin", "version": "1.0.0", "name_zh": "分类插件",
+            "description_zh": "演示", "group_name": "测试分类", "icon": "🧪",
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["group_name"], "测试分类")
+        r = self.client.post("/admin/api/experts", json={
+            "slug": "cat-expert", "label_zh": "分类专家", "scene": "测试分类",
+            "description_zh": "演示", "skill_slugs": "weather", "content_zh": "# 分类专家",
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["scene"], "测试分类")
+
+        usage = self.client.get("/admin/api/categories").get_json()["data"]["usage"]["测试分类"]
+        # 技能 1、技能包 1、插件 1、专家 2（手动专家 + 技能包自动同步的同 slug 专家）
+        self.assertEqual(usage, {"skills": 1, "skillsets": 1, "plugins": 1, "experts": 2, "total": 5})
+
+        # 改名：同步四张表；重名 / 不存在 / 超长被拒
+        self.assertEqual(self.client.put("/admin/api/categories", json={
+            "old_name": "测试分类", "new_name": "工具"}).status_code, 400)
+        self.assertEqual(self.client.put("/admin/api/categories", json={
+            "old_name": "不存在", "new_name": "新名"}).status_code, 404)
+        self.assertEqual(self.client.put("/admin/api/categories", json={
+            "old_name": "测试分类", "new_name": "名" * 21}).status_code, 400)
+        r = self.client.put("/admin/api/categories", json={
+            "old_name": "测试分类", "new_name": "测试分类B"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        body = r.get_json()["data"]
+        self.assertEqual(body["synced"], usage)
+        self.assertIn("测试分类B", body["categories"])
+        self.assertNotIn("测试分类", body["categories"])
+        # 仅名称相同：零变更且不报错
+        r = self.client.put("/admin/api/categories", json={
+            "old_name": "测试分类B", "new_name": "测试分类B"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()["data"]["synced"]["total"], 0)
+
+        # 后台与对外接口均已同步
+        skills = self.client.get("/admin/api/skills").get_json()["data"]
+        self.assertEqual(next(x for x in skills if x["slug"] == "cat-skill")["category"], "测试分类B")
+        skillsets = self.client.get("/admin/api/skillsets").get_json()["data"]
+        self.assertEqual(next(x for x in skillsets if x["slug"] == "cat-kit")["scene"], "测试分类B")
+        plugins = self.client.get("/admin/api/plugins").get_json()["data"]
+        self.assertEqual(next(x for x in plugins if x["plugin_id"] == "cat-plugin")["group_name"], "测试分类B")
+        experts = {x["slug"]: x for x in self.client.get("/admin/api/experts").get_json()["data"]}
+        self.assertEqual(experts["cat-expert"]["scene"], "测试分类B")
+        self.assertEqual(experts["cat-kit"]["scene"], "测试分类B")
+
+        public_skills = self.client.get("/api/v1/search?limit=100").get_json()["results"]
+        self.assertEqual(next(x for x in public_skills if x["slug"] == "cat-skill")["category"], "测试分类B")
+        public_sets = self.client.get("/api/v1/skillsets?pageSize=100").get_json()["skillSets"]
+        self.assertEqual(next(x for x in public_sets if x["slug"] == "cat-kit")["scene"], "测试分类B")
+        public_plugins = self.client.get("/api/market/plugins").get_json()["data"]["items"]
+        self.assertEqual(next(x for x in public_plugins if x["id"] == "cat-plugin")["group"], "测试分类B")
+        public_experts = self.client.get("/api/market/experts").get_json()["data"]["items"]
+        self.assertEqual(next(x for x in public_experts if x["slug"] == "cat-expert")["scene"], "测试分类B")
+
+        # 重启（同数据目录）后自定义分类不被启动归一化还原
+        app2 = create_app({"DATA_DIR": self.tmp, "TESTING": True})
+        client2 = app2.test_client()
+        self.assertEqual(client2.post("/admin/api/login", json={"password": "admin123"}).status_code, 200)
+        st2 = client2.get("/admin/api/settings").get_json()["data"]
+        self.assertIn("测试分类B", st2["categories"])
+        self.assertEqual(st2["categories"], list(CATEGORIES) + ["测试分类B"])
+        skills2 = client2.get("/admin/api/skills").get_json()["data"]
+        self.assertEqual(next(x for x in skills2 if x["slug"] == "cat-skill")["category"], "测试分类B")
+
+        # 删除：有数据且未指定迁移 -> 400；非法迁移 -> 400；迁移到「工具」-> 200
+        self.assertEqual(self.client.delete("/admin/api/categories", json={"name": "测试分类B"}).status_code, 400)
+        self.assertEqual(self.client.delete("/admin/api/categories", json={
+            "name": "测试分类B", "move_to": "不存在"}).status_code, 400)
+        self.assertEqual(self.client.delete("/admin/api/categories", json={"name": "不存在"}).status_code, 404)
+        r = self.client.delete("/admin/api/categories", json={"name": "测试分类B", "move_to": "工具"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        data = r.get_json()["data"]
+        self.assertEqual(data["moved"], usage)
+        self.assertNotIn("测试分类B", data["categories"])
+        self.assertEqual(data["usage"]["测试分类B"] if "测试分类B" in data["usage"] else None, None)
+        # 迁移后四类条目分类全部变成「工具」
+        skills = self.client.get("/admin/api/skills").get_json()["data"]
+        self.assertEqual(next(x for x in skills if x["slug"] == "cat-skill")["category"], "工具")
+        skillsets = self.client.get("/admin/api/skillsets").get_json()["data"]
+        self.assertEqual(next(x for x in skillsets if x["slug"] == "cat-kit")["scene"], "工具")
+        plugins = self.client.get("/admin/api/plugins").get_json()["data"]
+        self.assertEqual(next(x for x in plugins if x["plugin_id"] == "cat-plugin")["group_name"], "工具")
+        experts = {x["slug"]: x for x in self.client.get("/admin/api/experts").get_json()["data"]}
+        self.assertEqual(experts["cat-expert"]["scene"], "工具")
+        self.assertEqual(experts["cat-kit"]["scene"], "工具")
+
+        # 前端：后台设置页有分类管理面板且分类选项动态读取，不再写死 const CATEGORIES
+        js = (Path(__file__).resolve().parent / "static" / "admin.js").read_text(encoding="utf-8")
+        for needle in ("分类管理", "addCategory", "renameCategory", "deleteCategory",
+                       "openCategoryDeleteModal", "getCategories", "/categories"):
+            self.assertIn(needle, js)
+        self.assertNotIn("const CATEGORIES =", js)
+
+    def test_rename_default_category_persists_across_restart(self):
+        self.login()
+        r = self.client.put("/admin/api/categories", json={"old_name": "工具", "new_name": "通用工具"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["data"]["synced"]["total"], self.client.get(
+            "/admin/api/categories").get_json()["data"]["usage"]["通用工具"]["total"])
+        st = self.client.get("/admin/api/settings").get_json()["data"]
+        self.assertIn("通用工具", st["categories"])
+        self.assertNotIn("工具", st["categories"])
+        # 旧数据里分类为「工具」的条目全部改名
+        skills = self.client.get("/admin/api/skills").get_json()["data"]
+        self.assertTrue(any(x["category"] == "通用工具" for x in skills))
+        self.assertFalse(any(x["category"] == "工具" for x in skills))
+        # 后台新增条目时下拉/接口只接受当前分类
+        public_plugins = self.client.get("/api/market/plugins").get_json()["data"]["items"]
+        self.assertFalse(any(x["group"] == "工具" for x in public_plugins))
+
+        app2 = create_app({"DATA_DIR": self.tmp, "TESTING": True})
+        client2 = app2.test_client()
+        client2.post("/admin/api/login", json={"password": "admin123"})
+        st2 = client2.get("/admin/api/settings").get_json()["data"]
+        self.assertIn("通用工具", st2["categories"])
+        self.assertNotIn("工具", st2["categories"])
+        skills2 = client2.get("/admin/api/skills").get_json()["data"]
+        self.assertFalse(any(x["category"] == "工具" for x in skills2))
 
 
 if __name__ == "__main__":
